@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import {
   subscribeRoomState,
   submitResultFeedback,
+  closeExpiredVoting,
+  resolveVotingTie,
+  type TieStrategy,
   userErrorMessage,
   type RoomState,
 } from "../../../../backend/AppBackend";
@@ -19,15 +22,40 @@ export default function Results({ roomId }: { roomId: string }) {
   const [memberId] = useState(() => getMemberSession(roomId)?.memberId || "");
   const [feedbackSaving, setFeedbackSaving] = useState(false);
   const [feedbackError, setFeedbackError] = useState("");
+  const [resolving, setResolving] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const deadline = state?.votingDeadlineMs ?? null;
+  const round = state?.round ?? 0;
+  const active = state?.phase === "voting" || state?.phase === "runoff";
+  const remaining = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
 
   useEffect(() => trackScreen("results"), [roomId]);
+  useEffect(() => {
+    if (deadline === null || !active || !memberId) return;
+    let pending = false;
+    const tick = () => {
+      setNow(Date.now());
+      if (Date.now() >= deadline && !pending) {
+        pending = true;
+        void closeExpiredVoting(roomId, memberId, round)
+          .catch((err) => setError(userErrorMessage(err)))
+          .finally(() => { pending = false; });
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [deadline, active, memberId, roomId, round]);
   useEffect(() => {
     const stop = subscribeRoomState(roomId, (next) => {
       setState(next);
       setLoaded(true);
+      if (next?.phase === "runoff" && memberId && !next.votesByMember[memberId]?.length) {
+        router.replace(`/room/${roomId}/vote`);
+      }
     }, (err) => { setError(userErrorMessage(err)); setLoaded(true); });
     return () => stop();
-  }, [roomId]);
+  }, [roomId, memberId, router]);
 
   const rankings = state?.options || [];
   const totalVotes = Object.keys(state?.votesByMember || {}).filter(
@@ -41,6 +69,20 @@ export default function Results({ roomId }: { roomId: string }) {
   const myResponse = memberId && Object.prototype.hasOwnProperty.call(satisfaction, memberId)
     ? satisfaction[memberId] : null;
 
+  async function resolve(strategy: TieStrategy) {
+    if (!state?.isHost || !memberId || resolving) return;
+
+    setResolving(true);
+    setError("");
+
+    try {
+      await resolveVotingTie(roomId, memberId, strategy);
+    } catch (err) {
+      setError(userErrorMessage(err));
+    } finally {
+      setResolving(false);
+    }
+  }
   async function saveFeedback(happy: boolean) {
     if (!finalWinner || !memberId || feedbackSaving) return;
     setFeedbackSaving(true);
@@ -77,7 +119,7 @@ export default function Results({ roomId }: { roomId: string }) {
               <div className="flex flex-col items-center gap-8">
                 <div className="w-full border border-[#566B48]/40 bg-[#E4E8D8] px-6 py-9 sm:px-10">
                   <p className="text-[10px] uppercase tracking-[0.3em] text-[#566B48]">
-                    {state?.round === 1 ? "The runoff winner" : rankings.length > 1 && rankings[0].votes === rankings[1].votes ? "It's a tie — a random winner was chosen!" : "We have a winner!"}
+                    {rankings.length > 1 && rankings[0].votes === rankings[1].votes ? "It's a tie — a random winner was chosen!" : state?.round === 1 ? "The runoff winner" : "We have a winner!"}
                   </p>
                   <div className="mt-6 bg-[#F0EADF]">
                     <RestaurantCard
@@ -116,22 +158,67 @@ export default function Results({ roomId }: { roomId: string }) {
                   </div>
                 </div>
               </div>
+            ) : state?.phase === "tie" ? (
+              <div className="space-y-5">
+                <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">It&apos;s a tie</p>
+                <h2 className="font-serif text-5xl">More than one favorite.</h2>
+
+                <p className="text-sm text-[#68665A]">
+                  {rankings.filter((r) => state.tiedIds.includes(r.id)).map((r) => r.name).join(" · ")}
+                </p>
+
+                {state.isHost ? (
+                  <div>
+                    <p className="mt-5 text-sm">As the host, choose how to resolve the tie.</p>
+
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                      {state.round === 0 && (
+                        <button disabled={resolving} onClick={() => void resolve("runoff")} className="rounded-full border border-[#343329] px-6 py-3 text-sm transition hover:bg-[#343329] hover:text-white disabled:opacity-40">
+                          Start Runoff Voting
+                        </button>
+                      )}
+
+                      <button disabled={resolving} onClick={() => void resolve("random")} className="rounded-full bg-[#343329] px-6 py-3 text-sm text-white transition hover:bg-[#565344] disabled:opacity-40">
+                        Randomly Select Winner
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-5 text-sm text-[#68665A]">Waiting for the host to resolve the tie.</p>
+                )}
+
+                {state.round === 1 && (
+                  <p className="text-xs text-[#777466]">A runoff has already been held. The remaining tie can be resolved randomly.</p>
+                )}
+              </div>
+            ) : state?.phase === "results" && !finalWinner ? (
+              <>
+                <h2 className="font-serif text-5xl">No decision.</h2>
+                <p className="mt-5 text-sm text-[#68665A]">Voting closed without any submitted ballots. Start another group to try again.</p>
+              </>
             ) : totalVotes === 0 && state?.phase !== "runoff" ? (
               <><p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">Awaiting votes</p><h2 className="mt-5 font-serif text-5xl">No votes yet.</h2></>
             ) : state?.phase === "voting" ? (
-              <><p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">Voting in progress</p><h2 className="mt-5 font-serif text-5xl">Waiting for everyone.</h2><p className="mt-5 text-sm text-[#68665A]">The final result will appear when everyone has voted.</p></>
+              <><p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">Voting in progress</p><h2 className="mt-5 font-serif text-5xl">Waiting for everyone.</h2><p className="mt-5 text-sm text-[#68665A]">{deadline !== null ? "The final result will appear when everyone has voted or time runs out." : "The final result will appear when everyone has voted."}</p></>
             ) : state?.phase === "runoff" ? (
               <><p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">Runoff in progress</p><h2 className="mt-5 font-serif text-5xl">One more vote.</h2><p className="mt-5 text-sm text-[#68665A]">{Object.keys(state.votesByMember).length} of {state.members.length} members voted in the runoff.</p><button onClick={() => router.push(`/room/${roomId}/vote`)} className="mt-8 rounded-full bg-[#343329] px-9 py-4 text-[11px] uppercase tracking-[0.2em] text-white">Go to Runoff →</button></>
             ) : (
               <><p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">It&apos;s a tie</p><h2 className="mt-5 font-serif text-5xl">More than one favorite.</h2><p className="mt-5 text-sm text-[#68665A]">The group decision is not available yet.</p></>
             )}
-
+            {remaining !== null && active && (
+              <p role="timer" className={`mt-5 font-mono text-xl ${remaining <= 10 ? "text-[#9C5A49]" : "text-[#343329]"}`}>
+                {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")} remaining
+              </p>
+            )}
             {error && <p role="alert" className="mt-5 text-sm text-[#9C5A49]">{error}</p>}
           </div>
         </section>
 
         <section className="relative z-10 mx-auto max-w-4xl px-8 pb-24">
           <div className="flex items-center justify-between"><h3 className="font-serif text-4xl">The full results.</h3><span className="text-xs text-[#777466]">{totalVotes} votes cast</span></div>
+          {state?.votingMethod === "ranked" && state.round === 0 && (
+            <p className="mt-3 text-sm text-[#68665A]">Ranked choice: counts reflect the last elimination round. Eliminated restaurants have zero remaining votes.</p>
+          )}
           {rankings.length === 0 && <p className="mt-8 text-sm text-[#777466]">No eligible restaurants yet.</p>}
           <div className="mt-8 grid gap-5 sm:grid-cols-2">
             {rankings.map((restaurant, index) => (

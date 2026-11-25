@@ -14,6 +14,8 @@ export default function Home() {
     const [locationError, setLocationError] = useState("");
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
+    const [votingMethod, setVotingMethod] = useState<"standard" | "ranked" | "randomized">("standard");
+    const [timeoutSeconds, setTimeoutSeconds] = useState(60);
     const [account, setAccount] = useState<Account | null>();
 
     useEffect(() => subscribeAccount(setAccount), []);
@@ -69,7 +71,7 @@ export default function Home() {
         setError("");
         try {
             void trackEvent("group_creation_started");
-            const { roomId } = await createGroupRecord({ groupName: groupName.trim(), location: groupLocation.trim() });
+            const { roomId } = await createGroupRecord({groupName: groupName.trim(), location: groupLocation.trim(), votingMethod, timeoutSeconds});
             router.push(`/room/${roomId}`);
         } catch (error) {
             setError(userErrorMessage(error, "Unable to create group. Please try again."));
@@ -189,6 +191,62 @@ export default function Home() {
                                     * Required for matching restaurants near your group.
                                 </p>
                             </div>
+                            <div className="mt-8 space-y-5 text-left">
+                                <div>
+                                    <label
+                                        htmlFor="voting-method"
+                                        className="text-[10px] uppercase tracking-[0.2em] text-[#777466]"
+                                    >
+                                        Voting Method
+                                    </label>
+
+                                    <select
+                                        id="voting-method"
+                                        value={votingMethod}
+                                        onChange={(e) =>
+                                            setVotingMethod(
+                                                e.target.value as "standard" | "ranked" | "randomized"
+                                            )
+                                        }
+                                        className="mt-2 w-full border-b border-[#343329]/40 bg-transparent px-2 py-3 text-sm outline-none"
+                                    >
+                                        <option value="standard">Standard Voting</option>
+                                        <option value="ranked">Ranked Choice Voting</option>
+                                        <option value="randomized">Random Assignment</option>
+                                    </select>
+
+                                    <p className="mt-2 text-xs text-[#777466]">
+                                        {votingMethod === "standard"
+                                            ? "Select all restaurants you would be happy to visit."
+                                            : votingMethod === "ranked"
+                                            ? "Rank restaurants in order of preference."
+                                            : "Randomly assign a voting method to your group."}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label
+                                        htmlFor="voting-timeout"
+                                        className="text-[10px] uppercase tracking-[0.2em] text-[#777466]"
+                                    >
+                                        Voting Time Limit
+                                    </label>
+
+                                    <select
+                                        id="voting-timeout"
+                                        value={timeoutSeconds}
+                                        onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
+                                        className="mt-2 w-full border-b border-[#343329]/40 bg-transparent px-2 py-3 text-sm outline-none"
+                                    >
+                                        <option value={0}>No time limit</option>
+                                        <option value={30}>30 seconds</option>
+                                        <option value={60}>1 minute</option>
+                                        <option value={120}>2 minutes</option>
+                                        <option value={300}>5 minutes</option>
+                                    </select>
+                                </div>
+                            </div>
+
                             <button
                                 onClick={createGroup}
                                 disabled={!groupName.trim() || !groupLocation.trim() || saving}

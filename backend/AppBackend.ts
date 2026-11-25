@@ -11,6 +11,7 @@ export const budgetRangeLabels: Record<BudgetRange, string> = {
 };
 export type HostLocation = { lat?: number; lng?: number; address?: string };
 export type MemberDistance = { location: HostLocation | null; distanceCapMiles: number | null };
+export type VotingMethod = "standard" | "ranked";
 export type TieStrategy = "random" | "runoff";
 export type Restaurant = {
   id: string; name: string; cuisine: string; budgetRange: BudgetRange | null;
@@ -33,7 +34,14 @@ export type Preference = {
 };
 export type GroupData = {
   version: 2; groupName: string; location: string; createdAt: number;
-  tieStrategy: TieStrategy; phase: "nominations" | "voting" | "runoff" | "results";
+  tieStrategy: TieStrategy;
+  phase: "nominations" | "voting" | "runoff" | "tie" | "results";
+  hostId?: string;
+  votingMethod?: VotingMethod;
+  votingAssignment?: "explicit" | "randomized";
+  timeoutSeconds?: number;
+  votingDeadlineMs?: number | null;
+  timedOutRounds?: number;
   round: number; members: Record<string, { name: string }>;
   preferences: Record<string, Preference>; restaurants: Record<string, Restaurant>;
   candidateIds: string[]; votes: Record<string, string[]>; initialVotes: Record<string, string[]>;
@@ -58,6 +66,10 @@ export type RoomState = {
   // every dietary need anyone in the group selected (preferences above only include your own)
   groupDietaryNeeds: DietaryTag[];
   phase: GroupData["phase"]; round: number; tieStrategy: TieStrategy;
+  isHost: boolean;
+  votingMethod: VotingMethod;
+  votingDeadlineMs: number | null;
+  tiedIds: string[];
   reaskReason: string | null; feedback: GroupData["feedback"];
   satisfactionByMember: Record<string, boolean>;
 };
@@ -67,6 +79,9 @@ function reportRoomEvents(group: GroupData, roomId: string, events: RoomEvent[])
   const context = {
     group_id: roomId, experiment_id: "tie_strategy_v1", tie_strategy: group.tieStrategy,
     group_cohort: group.study?.runId ?? "legacy",
+    voting_method: group.votingMethod ?? "standard",
+    voting_assignment: group.votingAssignment ?? "explicit",
+    timeout_seconds: group.timeoutSeconds ?? 0,
     phase: group.phase, round: group.round, member_count: Object.keys(group.members).length,
     nomination_count: Object.keys(group.restaurants).length, candidate_count: group.candidateIds.length,
     elapsed_seconds: Math.max(0, (Date.now() - group.createdAt) / 1000),
@@ -241,59 +256,314 @@ export function markReady(group: GroupData, uid: string, ready: boolean): RoomEv
   }
   group.candidateIds = candidates.map((r) => r.id);
   group.phase = "voting";
+  startDeadline(group);
   group.reaskReason = null;
   events.push({ name: "voting_started", parameters: { eligible_count: candidates.length } });
   return events;
 }
-export function castVote(group: GroupData, uid: string, ids: unknown, round: unknown, random: () => number = Math.random): RoomEvent[] {
+
+export function castVote(
+  group: GroupData,
+  uid: string,
+  ids: unknown,
+  round: unknown,
+  random: () => number = Math.random
+): RoomEvent[] {
   requireMember(group, uid);
-  if ((group.phase !== "voting" && group.phase !== "runoff") || round !== group.round) {
-    throw new RoomError("This voting round is closed. Refresh the ballot.", 409);
+  if (
+    (group.phase !== "voting" && group.phase !== "runoff") ||
+    round !== group.round
+  ) {
+    throw new RoomError(
+      "This voting round is closed. Refresh the ballot.",
+      409
+    );
   }
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > group.candidateIds.length ||
-      ids.some((id) => typeof id !== "string" || !group.candidateIds.includes(id))) throw new RoomError("Select eligible restaurants.");
+  if (
+    group.votingDeadlineMs != null &&
+    Date.now() >= group.votingDeadlineMs
+  ) {
+    throw new RoomError("Voting time has expired.", 409);
+  }
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > group.candidateIds.length ||
+    ids.some(
+      (id) =>
+        typeof id !== "string" ||
+        !group.candidateIds.includes(id)
+    )
+  ) {
+    throw new RoomError("Select eligible restaurants.");
+  }
   const unique = [...new Set(ids)] as string[];
-  if (group.phase === "runoff" && unique.length !== 1) throw new RoomError("Choose exactly one restaurant in the runoff.");
-  const events: RoomEvent[] = [{ name: "votes_submitted", parameters: {
-    selected_restaurant_count: unique.length, replaced_ballot: Boolean(group.votes[uid]?.length), round: group.round,
-    candidate_count: group.candidateIds.length, phase: group.phase,
-  } }];
+  if (
+    group.votingMethod === "ranked" &&
+    group.round === 0 &&
+    unique.length !== ids.length
+  ) {
+    throw new RoomError("Duplicate restaurant selections.");
+  }
+  if (group.phase === "runoff" && unique.length !== 1) {
+    throw new RoomError(
+      "Choose exactly one restaurant in the runoff."
+    );
+  }
+  const events: RoomEvent[] = [
+    {
+      name: "votes_submitted",
+      parameters: {
+        selected_restaurant_count: unique.length,
+        replaced_ballot: Boolean(group.votes[uid]?.length),
+        round: group.round,
+        candidate_count: group.candidateIds.length,
+        phase: group.phase,
+      },
+    },
+  ];
   group.votes[uid] = unique;
-  if (!Object.keys(group.members).every((id) => group.votes[id]?.length)) return events;
-  const tally = tallyVotes(group);
-  const max = Math.max(...Object.values(tally));
-  const tied = group.candidateIds.filter((id) => tally[id] === max);
-  const roundOutcome = { round: group.round, phase: group.phase, candidate_count: group.candidateIds.length,
-    had_tie: tied.length > 1, tied_count: tied.length };
-  events.push({ name: "voting_round_completed", parameters: roundOutcome });
-  if (tied.length > 1) events.push({ name: "tie_detected", parameters: roundOutcome });
-  if (tied.length > 1 && group.tieStrategy === "runoff" && group.round === 0) {
-    group.initialVotes = group.votes;
-    group.votes = {};
-    group.candidateIds = tied;
-    group.round = 1;
-    group.phase = "runoff";
-    events.push({ name: "runoff_started", parameters: { tied_count: tied.length } });
+  if (
+    !Object.keys(group.members).every(
+      (id) => group.votes[id]?.length
+    )
+  ) {
     return events;
   }
-  group.winnerId = tied.length === 1 ? tied[0] : tied[Math.min(tied.length - 1, Math.floor(random() * tied.length))];
+  return [...events, ...finishRound(group, random)];
+}
+
+function startDeadline(group: GroupData) {
+  if (group.timeoutSeconds !== undefined) {
+    group.votingDeadlineMs =
+      group.timeoutSeconds > 0
+        ? Date.now() + group.timeoutSeconds * 1000
+        : null;
+  }
+}
+function tiedLeaders(group: GroupData): string[] {
+  if (group.candidateIds.length === 0) return [];
+  const tally = tallyVotes(group);
+  const max = Math.max(...Object.values(tally));
+  return group.candidateIds.filter(
+    (id) => tally[id] === max
+  );
+}
+function finishRound(
+  group: GroupData,
+  random: () => number = Math.random
+): RoomEvent[] {
+  const tied = tiedLeaders(group);
+  const hasBallots = Object.values(group.votes).some(
+    (votes) => votes.length > 0
+  );
+  const outcome = {
+    round: group.round,
+    phase: group.phase,
+    candidate_count: group.candidateIds.length,
+    had_tie: hasBallots && tied.length > 1,
+    tied_count: hasBallots ? tied.length : 0,
+  };
+  const events: RoomEvent[] = [
+    {
+      name: "voting_round_completed",
+      parameters: outcome,
+    },
+  ];
+  if (group.timeoutSeconds !== undefined) {
+    group.votingDeadlineMs = null;
+  }
+  if (!hasBallots) {
+    group.phase = "results";
+    group.winnerId = null;
+    return events;
+  }
+  if (tied.length > 1) {
+    events.push({
+      name: "tie_detected",
+      parameters: outcome,
+    });
+    if (group.hostId) {
+      group.phase = "tie";
+      return events;
+    }
+    if (group.tieStrategy === "runoff" && group.round === 0) {
+      return [...events, ...startRunoff(group, tied)];
+    }
+  }
+  return [...events, ...decideWinner(group, tied, random)];
+}
+function startRunoff(
+  group: GroupData,
+  tied: string[]
+): RoomEvent[] {
+  if (group.round === 0) {
+    group.initialVotes = group.votes;
+  }
+  group.votes = {};
+  group.candidateIds = tied;
+  group.round++;
+  group.phase = "runoff";
+  startDeadline(group);
+  return [
+    {
+      name: "runoff_started",
+      parameters: {
+        tied_count: tied.length,
+      },
+    },
+  ];
+}
+function decideWinner(
+  group: GroupData,
+  tied: string[],
+  random: () => number
+): RoomEvent[] {
+  const max = Math.max(...Object.values(tallyVotes(group)));
+  group.winnerId =
+    tied.length === 1
+      ? tied[0]
+      : tied[
+          Math.min(
+            tied.length - 1,
+            Math.floor(random() * tied.length)
+          )
+        ];
   group.phase = "results";
-  const resolution = tied.length > 1 ? "random" : group.round === 1 ? "runoff" : "none";
-  const outcome = { resolution_method: resolution, had_tie: tied.length > 1 || group.round === 1,
-    random_fallback: group.round === 1 && tied.length > 1 };
-  if (outcome.had_tie) events.push({ name: "tie_resolved", parameters: outcome });
-  events.push({ name: "decision_completed", parameters: {
-    ...outcome, decision_seconds: Math.max(0, (Date.now() - group.createdAt) / 1000), winner_vote_count: max,
-  } });
+  const resolution =
+    tied.length > 1
+      ? "random"
+      : group.round > 0
+      ? "runoff"
+      : "none";
+  const outcome = {
+    resolution_method: resolution,
+    had_tie: tied.length > 1 || group.round > 0,
+    random_fallback: group.round > 0 && tied.length > 1,
+  };
+  const events: RoomEvent[] = [];
+  if (outcome.had_tie) {
+    events.push({
+      name: "tie_resolved",
+      parameters: outcome,
+    });
+  }
+  events.push({
+    name: "decision_completed",
+    parameters: {
+      ...outcome,
+      decision_seconds: Math.max(
+        0,
+        (Date.now() - group.createdAt) / 1000
+      ),
+      winner_vote_count: max,
+    },
+  });
   return events;
 }
+
+export function chooseTiebreak(
+  group: GroupData,
+  uid: string,
+  strategy: TieStrategy,
+  random: () => number = Math.random
+): RoomEvent[] {
+  requireMember(group, uid);
+  if (group.hostId !== uid) {
+    throw new RoomError("Only the host can resolve a tie.", 403);
+  }
+  if (group.phase !== "tie") {
+    throw new RoomError("There is no unresolved tie.", 409);
+  }
+  if (strategy !== "random" && strategy !== "runoff") {
+    throw new RoomError("Invalid tie strategy.");
+  }
+  if (strategy === "runoff" && group.round >= 1) {
+    throw new RoomError(
+      "A runoff has already been held. Choose a random winner."
+    );
+  }
+  group.tieStrategy = strategy;
+  const tied = tiedLeaders(group);
+  return strategy === "runoff"
+    ? startRunoff(group, tied)
+    : decideWinner(group, tied, random);
+}
+
+export function expireRound(
+  group: GroupData,
+  uid: string,
+  round: number,
+  now = Date.now()
+): RoomEvent[] {
+  requireMember(group, uid);
+  if (
+    group.round !== round ||
+    !["voting", "runoff"].includes(group.phase) ||
+    group.votingDeadlineMs == null ||
+    now < group.votingDeadlineMs
+  ) {
+    return [];
+  }
+  group.timedOutRounds = (group.timedOutRounds ?? 0) + 1;
+  return [
+    {
+      name: "voting_timed_out",
+      parameters: {
+        submitted_count: Object.values(group.votes).filter(
+          (votes) => votes.length > 0
+        ).length,
+      },
+    },
+    ...finishRound(group),
+  ];
+}
+
 export function tallyVotes(group: GroupData): Record<string, number> {
-  const tally: Record<string, number> = Object.fromEntries(group.candidateIds.map((id) => [id, 0]));
+  const tally: Record<string, number> = Object.fromEntries(
+    group.candidateIds.map((id) => [id, 0])
+  );
+  if (group.votingMethod === "ranked" && group.round === 0) {
+    const active = new Set(group.candidateIds);
+    const ballots = Object.keys(group.members).map(
+      (uid) => group.votes[uid] ?? []
+    );
+    while (active.size > 0) {
+      for (const id of group.candidateIds) {
+        tally[id] = 0;
+      }
+      for (const ballot of ballots) {
+        const first = ballot.find((id) => active.has(id));
+
+        if (first !== undefined) {
+          tally[first]++;
+        }
+      }
+      const counts = [...active].map((id) => tally[id]);
+      const max = Math.max(...counts);
+      const min = Math.min(...counts);
+      const total = counts.reduce((a, b) => a + b, 0);
+      if (max === min || max > total / 2) {
+        break;
+      }
+      const lowest = [...active]
+        .filter((id) => tally[id] === min)
+        .sort()[0];
+
+      active.delete(lowest);
+    }
+    return tally;
+  }
   for (const uid of Object.keys(group.members)) {
-    for (const id of new Set(group.votes[uid] ?? [])) if (Object.hasOwn(tally, id)) tally[id]++;
+    for (const id of new Set(group.votes[uid] ?? [])) {
+      if (Object.hasOwn(tally, id)) {
+        tally[id]++;
+      }
+    }
   }
   return tally;
 }
+
 export function recordFeedback(group: GroupData, uid: string, happy: unknown) {
   requireMember(group, uid);
   if (group.phase !== "results" || !group.winnerId) throw new RoomError("Feedback opens after the final result.", 409);
@@ -320,12 +590,17 @@ export function roomView(group: GroupData, roomId: string, uid: string): RoomSta
     memberDistances: mine ? { [uid]: { location: mine.hostLocation, distanceCapMiles: mine.distanceCapMiles } } : {},
     options, winner: options.find((r) => r.id === group.winnerId) ?? null,
     votesByMember: revealed ? group.votes : {}, readyMemberIds,
-    allMembersReadyToVote: group.phase !== "nominations", allMembersVoted: group.phase === "results",
-    hasTie: group.phase === "runoff" || (options.length > 1 && options[0].votes > 0 && options[0].votes === options[1].votes && !group.winnerId),
+    allMembersReadyToVote: group.phase !== "nominations", 
+    allMembersVoted: Object.keys(group.members).length > 0 && Object.keys(group.members).every((id) => Boolean(group.votes[id]?.length)),
+    hasTie: group.phase === "tie" || group.phase === "runoff" || (options.length > 1 && options[0].votes > 0 && options[0].votes === options[1].votes && !group.winnerId),
     distanceCapMiles: mine?.distanceCapMiles ?? null, hostLocation: mine?.hostLocation ?? null,
     distanceFilteringAvailable: false,
     groupDietaryNeeds: member ? groupDietaryNeeds(group) : [],
     phase: group.phase, round: group.round, tieStrategy: group.tieStrategy,
+    isHost: member && group.hostId === uid,
+    votingMethod: group.votingMethod ?? "standard",
+    votingDeadlineMs: group.votingDeadlineMs ?? null,
+    tiedIds: member && group.phase === "tie" ? tiedLeaders(group) : [],
     reaskReason: member ? group.reaskReason : null, feedback: mine && group.feedback[uid] ? { [uid]: group.feedback[uid] } : {},
     satisfactionByMember: member && group.phase === "results"
       ? Object.fromEntries(Object.entries(group.feedback)
@@ -595,18 +870,72 @@ function updateStudyMetrics(group: GroupData, events: RoomEvent[]) {
   group.study.happyCount = feedback.filter(([, response]) => response.happy).length;
 }
 
-export async function createGroup(input: { groupName?: string; location?: string; tieStrategy?: TieStrategy } = {}) {
-  await currentUser();
-  const strategy = input.tieStrategy ?? (Math.random() < 0.5 ? "random" : "runoff");
-  if (strategy !== "random" && strategy !== "runoff") throw new RoomError("Invalid tie strategy.");
-  const group = newGroup(text(input.groupName ?? "Untitled Group", "group name", 100), text(input.location ?? "Unknown", "group location", 500), strategy);
-  group.study!.assignmentSource = input.tieStrategy ? "explicit" : "randomized";
+export async function createGroup(input: {
+  groupName?: string;
+  location?: string;
+  tieStrategy?: TieStrategy;
+  votingMethod?: VotingMethod | "randomized";
+  timeoutSeconds?: number;
+} = {}) {
+  const user = await currentUser();
+  const hostControlled =
+    input.votingMethod !== undefined ||
+    input.timeoutSeconds !== undefined;
+  const strategy =
+    input.tieStrategy ??
+    (hostControlled
+      ? "random"
+      : Math.random() < 0.5
+      ? "random"
+      : "runoff");
+  if (strategy !== "random" && strategy !== "runoff") {
+    throw new RoomError("Invalid tie strategy.");
+  }
+  const group = newGroup(
+    text(input.groupName ?? "Untitled Group", "group name", 100),
+    text(input.location ?? "Unknown", "group location", 500),
+    strategy
+  );
+  if (hostControlled) {
+    const method = input.votingMethod ?? "standard";
+
+    if (!["standard", "ranked", "randomized"].includes(method)) {
+      throw new RoomError("Invalid voting method.");
+    }
+    const timeout = input.timeoutSeconds ?? 0;
+    if (![0, 30, 60, 120, 300].includes(timeout)) {
+      throw new RoomError("Invalid voting timeout.");
+    }
+    group.hostId = user.uid;
+    group.votingMethod =
+      method === "randomized"
+        ? Math.random() < 0.5
+          ? "standard"
+          : "ranked"
+        : method;
+    group.votingAssignment =
+      method === "randomized" ? "randomized" : "explicit";
+    group.timeoutSeconds = timeout;
+    group.votingDeadlineMs = null;
+    group.timedOutRounds = 0;
+  }
+  group.study!.assignmentSource =
+    group.hostId || input.tieStrategy ? "explicit" : "randomized";
   const ref = await addDoc(collection(db, "rooms"), group);
   reportRoomEvents(group, ref.id, [
     { name: "group_created" },
-    { name: "experiment_assigned", parameters: { assignment_source: input.tieStrategy ? "explicit" : "randomized" } },
+    {
+      name: "experiment_assigned",
+      parameters: {
+        assignment_source: group.study!.assignmentSource,
+      },
+    },
   ]);
-  return { roomId: ref.id, joinPath: `/room/${ref.id}`, tieStrategy: strategy };
+  return {
+    roomId: ref.id,
+    joinPath: `/room/${ref.id}`,
+    tieStrategy: strategy,
+  };
 }
 
 export async function joinGroup(roomId: string, name = "Anonymous", _memberId?: string) {
@@ -680,6 +1009,30 @@ export function submitVotes(roomId: string, memberId: string, restaurantIds: str
   // Keep the draw stable if Firestore retries the transaction.
   const random = Math.random();
   return changeRoom(roomId, memberId, (group, uid) => castVote(group, uid, restaurantIds, round, () => random));
+}
+export function closeExpiredVoting(
+  roomId: string,
+  memberId: string,
+  round: number
+) {
+  return changeRoom(
+    roomId,
+    memberId,
+    (group, uid) => expireRound(group, uid, round)
+  );
+}
+export function resolveVotingTie(
+  roomId: string,
+  memberId: string,
+  strategy: TieStrategy
+) {
+  const random = Math.random();
+  return changeRoom(
+    roomId,
+    memberId,
+    (group, uid) =>
+      chooseTiebreak(group, uid, strategy, () => random)
+  );
 }
 export function removeNomination(roomId: string, memberId: string, name: string) {
   return changeRoom(roomId, memberId, (group, uid) => changePreferences(group, uid, {
