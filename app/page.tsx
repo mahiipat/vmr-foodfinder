@@ -14,7 +14,7 @@ export default function Home() {
     const [locationError, setLocationError] = useState("");
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
-    const [votingMethod, setVotingMethod] = useState<"standard" | "ranked" | "randomized">("standard");
+    // const [votingMethod, setVotingMethod] = useState<"standard" | "ranked" | "randomized">("standard");
     const [timeoutSeconds, setTimeoutSeconds] = useState(60);
     const [account, setAccount] = useState<Account | null>();
 
@@ -71,7 +71,8 @@ export default function Home() {
         setError("");
         try {
             void trackEvent("group_creation_started");
-            const { roomId } = await createGroupRecord({groupName: groupName.trim(), location: groupLocation.trim(), votingMethod, timeoutSeconds});
+            // const { roomId } = await createGroupRecord({groupName: groupName.trim(), location: groupLocation.trim(), votingMethod, timeoutSeconds});
+            const { roomId } = await createGroupRecord({ groupName: groupName.trim(), location: groupLocation.trim(), votingMethod: "randomized", timeoutSeconds });
             router.push(`/room/${roomId}`);
         } catch (error) {
             setError(userErrorMessage(error, "Unable to create group. Please try again."));
@@ -192,7 +193,7 @@ export default function Home() {
                                 </p>
                             </div>
                             <div className="mt-8 space-y-5 text-left">
-                                <div>
+                                {/* <div>
                                     <label
                                         htmlFor="voting-method"
                                         className="text-[10px] uppercase tracking-[0.2em] text-[#777466]"
@@ -222,7 +223,7 @@ export default function Home() {
                                             ? "Rank restaurants in order of preference."
                                             : "Randomly assign a voting method to your group."}
                                     </p>
-                                </div>
+                                </div> */}
 
                                 <div>
                                     <label
