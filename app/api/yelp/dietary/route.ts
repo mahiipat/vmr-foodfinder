@@ -1,5 +1,5 @@
-import { isDietaryTag, type DietaryLookup, type DietaryTag } from "../../../../lib/dietary";
-import { isValidCoordinate, milesBetween } from "../../../../lib/places";
+import { isDietaryTag, type DietaryLookup, type DietaryTag } from "../../../../lib/dietary.ts";
+import { isValidCoordinate, milesBetween } from "../../../../lib/places.ts";
 
 // Finds a Google Places restaurant on Yelp and returns its dietary categories.
 // Yelp has no menu or allergen data, only categories like "vegan" or "halal",
@@ -40,6 +40,7 @@ export async function GET(request: Request) {
     });
     const res = await fetch(`https://api.yelp.com/v3/businesses/search?${params}`, {
         headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
     });
 
     if (!res.ok) {

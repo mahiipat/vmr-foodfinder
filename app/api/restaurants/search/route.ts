@@ -11,6 +11,8 @@ type GooglePlace = {
   userRatingCount?: number;
   location?: { latitude?: number; longitude?: number };
   formattedAddress?: string;
+  photos?: Array<{ name?: string; authorAttributions?: Array<{ displayName: string; uri?: string }> }>;
+  googleMapsUri?: string;
 };
 
 type YelpBusiness = {
@@ -23,6 +25,8 @@ type YelpBusiness = {
   coordinates?: { latitude?: number; longitude?: number };
   location?: { display_address?: string[] };
   distance?: number;
+  image_url?: string;
+  url?: string;
 };
 
 function googlePriceLabel(level?: string): string {
@@ -69,13 +73,16 @@ function mapGooglePlaces(places: GooglePlace[] = []): Restaurant[] {
       name,
       cuisine: type,
       budgetRange: null,
-      priceLevel: place.priceLevel,
+      ...(place.priceLevel ? { priceLevel: place.priceLevel } : {}),
       priceLabel: googlePriceLabel(place.priceLevel),
       distanceMiles: null,
       rating: cleanRating(place.rating),
       reviewCount: cleanCount(place.userRatingCount),
       ...(validCoordinates(lat, lng) ? { lat, lng } : {}),
       ...(place.formattedAddress ? { address: place.formattedAddress } : {}),
+      ...(place.photos?.[0]?.name ? { photoName: place.photos[0].name,
+        photoAttributions: place.photos[0].authorAttributions ?? [] } : {}),
+      ...(place.googleMapsUri ? { mapsUrl: place.googleMapsUri } : {}),
     }];
   });
 }
@@ -106,6 +113,8 @@ function mapYelpBusinesses(businesses: YelpBusiness[] = []): Restaurant[] {
       ...(business.location?.display_address?.length
         ? { address: business.location.display_address.join(", ") }
         : {}),
+      ...(business.image_url?.startsWith("https://") ? { imageUrl: business.image_url } : {}),
+      ...(business.url?.startsWith("https://") ? { yelpUrl: business.url } : {}),
     }];
   });
 }
@@ -126,6 +135,8 @@ async function searchGoogle(query: string, location: string, apiKey: string): Pr
         "places.userRatingCount",
         "places.location",
         "places.formattedAddress",
+        "places.photos",
+        "places.googleMapsUri",
       ].join(","),
     },
     body: JSON.stringify({
@@ -134,6 +145,7 @@ async function searchGoogle(query: string, location: string, apiKey: string): Pr
       maxResultCount: 6,
     }),
     cache: "no-store",
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("Google Places search failed.");
   const data = await response.json() as { places?: GooglePlace[] };
@@ -151,6 +163,7 @@ async function searchYelp(query: string, location: string, apiKey: string): Prom
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("Yelp search failed.");
   const data = await response.json() as { businesses?: YelpBusiness[] };

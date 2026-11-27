@@ -22,7 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Sprint 5 prototype backend
 
-All application backend logic is in [backend/AppBackend.ts](backend/AppBackend.ts). Firebase initialization stays in [backend/firebase.js](backend/firebase.js). Screens call the exported helpers directly; there are no Next.js API routes, Admin SDK, server credentials, or separate backend services.
+Core room and voting logic is in [backend/AppBackend.ts](backend/AppBackend.ts). Firebase client initialization stays in [backend/firebase.js](backend/firebase.js), and screens still call those helpers directly. Restaurant-provider routes and the new recommendation APIs live under [app/api](app/api). The optional [recommendation service](services/recommendations/README.md) runs independently, uses these HTTP APIs, and requires server-side Firebase Admin credentials on the main app.
 
 ### Behavior and scope
 
@@ -32,13 +32,15 @@ All application backend logic is in [backend/AppBackend.ts](backend/AppBackend.t
 - Removing a nomination preserves it if another member still nominates the same restaurant. Preference changes reset readiness. If all ready members have no eligible contenders, everyone becomes not-ready and receives the reask message.
 - Groups get a 50/50 random/runoff strategy at creation unless `createGroup` receives an explicit `tieStrategy`. Random ties finalize a tied winner; runoff ties open one fresh single-choice ballot using the existing voting screen. A second tie falls back to random. Results remain stored in Firestore.
 - Login/signup are optional. Guests use anonymous Firebase identities. The homepage shows registered users their name, My profile, and Log out instead of Log in/Sign up. Registered users join rooms automatically with saved defaults; guests enter a name. The profile screen saves budget/distance defaults through the same `profiles/{uid}` data used by group joining. The results screen's satisfaction buttons persist feedback and show group response totals. Profiles prefill new membership without overwriting later room edits. User-facing errors use plain language rather than SDK error messages/codes.
-- No restaurant-provider API is called. Name-only nominations have unknown price, rating, and distance. Unknown prices are eligible only when everyone leaves all budget ranges selected. Supplied restaurant metadata remains usable for budget filtering.
+- Restaurant search uses Google Places or Yelp when configured. Name-only nominations still have unknown price, rating, and distance. Unknown prices are eligible only when everyone leaves all budget ranges selected. Supplied restaurant metadata remains usable for budget filtering.
 - Distance filtering is deferred, but the original location-permission button, manual address input, and distance preference controls are restored unchanged from commit `754347a`. They save preferences without calling any restaurant/geocoding service; saved location/distance preferences do not block voting.
 - Existing version-2 groups remain compatible. Pre-sprint groups with the old format require recreation.
 
 ### Firebase setup
 
 Use the existing public web configuration in [backend/firebase.js](backend/firebase.js). Enable **Anonymous** Authentication for guests; enable **Email/Password** only if testing the optional account forms. The homepage navigation links to `/login` and `/signup`. No Admin/service-account credential or environment file is required.
+
+That credential-free setup applies to the original room flows. For asynchronous recommendations, follow [the service setup and GitHub Actions instructions](services/recommendations/README.md). Existing voting and room listeners are unchanged; recommendations do not block either flow.
 
 If live group creation returns `auth/configuration-not-found`, Firebase Authentication has not been initialized for the project associated with the configured API key. Open [Firebase Authentication](https://console.firebase.google.com/project/movie-voting-app-663bb/authentication), click **Get started**, then enable **Anonymous** under **Sign-in method**. Enable **Email/Password** for login/signup. Anonymous sign-in supplies guest IDs automatically; it does not require users to create accounts. If Auth is already initialized in your intended project, compare its web app configuration in Project settings with the configuration in [backend/firebase.js](backend/firebase.js). Enabling Firestore or running the emulator does not enable live Authentication.
 
@@ -176,6 +178,7 @@ Open http://localhost:3100 and use a normal window plus an incognito window to r
 Regression tests live in [tests/](tests/), not the backend folder:
 
 ```bash
+npm ci --prefix services/recommendations
 npm test
 npx tsc --noEmit
 npm run lint

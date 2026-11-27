@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
     const res = await fetch(
         `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`,
-        { headers: { "X-Goog-Api-Key": apiKey } },
+        { headers: { "X-Goog-Api-Key": apiKey }, signal: AbortSignal.timeout(15000) },
     );
     if (!res.ok) {
         console.error("Places photo failed", res.status, await res.text());

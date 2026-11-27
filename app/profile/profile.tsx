@@ -8,6 +8,7 @@ import { ALL_BUDGET_RANGES, budgetRangeLabels, userErrorMessage, type BudgetRang
 import { getAccountPreferences, saveAccountPreferences } from "../../lib/accountPreferences";
 import { trackScreen } from "../../lib/analytics";
 import { ALL_DIETARY_TAGS, dietaryLabels, type DietaryTag } from "../../lib/dietary";
+import RecommendationEmail from "../components/recommendationEmail";
 
 export default function Profile() {
   const router = useRouter();
@@ -191,6 +192,7 @@ export default function Profile() {
                 <p className="mt-4 text-xs leading-5 text-[#68665A]">We&apos;ll ask for your device location in each room. Your profile saves the distance limit, not your coordinates.</p>
                 <button disabled={prefsBusy} type="submit" className="mt-7 w-full rounded-full bg-[#343329] px-8 py-4 text-[11px] uppercase tracking-[0.2em] text-white disabled:opacity-40">{prefsBusy ? "Saving..." : "Save preferences →"}</button>
               </form>
+              <RecommendationEmail />
               <form onSubmit={openRoom} className="mt-12 border-t border-[#343329]/20 pt-8">
                 <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">04 / Join your friends</p>
                 <h3 className="mt-3 font-serif text-3xl">Have a room code?</h3>

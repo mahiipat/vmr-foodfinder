@@ -1,0 +1,11 @@
+{
+  "name": "foodfinder-recommendations",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --experimental-strip-types worker.ts"
+  },
+  "dependencies": {   "nodemailer": "^10.6.4" },
+  "devDependencies": {   "@types/nodemailer": "^8.0.2" }
+}

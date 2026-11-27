@@ -23,6 +23,7 @@ import RestaurantSearch from "../../../components/restaurantSearch";
 import RestaurantCard from "../../../components/restaurantCard";
 import DietaryNeedsPicker from "../../../components/dietaryNeedsPicker";
 import { useGroupCenter } from "../../../components/useGroupCenter";
+import Recommendations from "../../../components/recommendations";
 
 export default function Nominations({ roomId }: { roomId: string }) {
   const router = useRouter();
@@ -214,6 +215,15 @@ export default function Nominations({ roomId }: { roomId: string }) {
             everyone&apos;s budget range.{" "}
           </p>
         </section>
+
+        {memberId && <Recommendations
+          roomId={roomId}
+          constraintsKey={JSON.stringify([selectedBudgetRanges, myDietaryNeeds, dietaryNeeds, state?.hostLocation,
+            state?.distanceCapMiles, state?.room.location, state?.members.map((member) => member.id)])}
+          disabled={saving || waiting}
+          dietaryNeeds={dietaryNeeds}
+          onNominate={(restaurant) => addRestaurant(restaurant.name, restaurant)}
+        />}
 
         <section className="relative z-10 mx-auto mt-20 grid max-w-5xl gap-14 px-8 pb-20 md:grid-cols-2">
           <div className="border-t border-[#343329]/30 pt-8">
