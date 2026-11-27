@@ -36,6 +36,7 @@ export default function RecommendationEmail() {
         Email me restaurant recommendations
       </label>
       <p className="mt-3 text-xs leading-5 text-[#68665A]">Optional, at most once a day after you have made restaurant choices. Uses your saved profile preferences, past nominations and votes, and latest room location. No active room or open app is needed. Turn this off here at any time.</p>
+      <p className="mt-2 text-xs leading-5 text-[#68665A]">For this study, new accounts start with emails on or off at random. Your choice here is saved and will not be reset.</p>
       {message && <p role="status" className="mt-3 text-sm text-[#9C5A49]">{message}</p>}
     </section>
   );

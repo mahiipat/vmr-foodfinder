@@ -617,6 +617,10 @@ export type Profile = {
   distanceCapMiles: number | null;
   hostLocation: HostLocation | null;
   dietaryNeeds: DietaryTag[];
+  emailDefaultEnabled?: boolean;
+  emailEnabled?: boolean;
+  emailAssignedAt?: number;
+  lastEmailedOn?: string;
 };
 
 const budgetRanges: BudgetRange[] = [
@@ -641,11 +645,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validateProfile(input: unknown): Profile {
   if (!isRecord(input) || Object.keys(input).some((key) => ![
     "displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds",
+    "emailDefaultEnabled", "emailEnabled", "emailAssignedAt", "lastEmailedOn",
   ].includes(key))) {
     throw new RoomError("Invalid profile fields.");
   }
   if (typeof input.displayName !== "string" || input.displayName.trim().length > 100) {
     throw new RoomError("Display name must be a string of at most 100 characters.");
+  }
+  const hasEmailSettings = "emailDefaultEnabled" in input || "emailEnabled" in input || "emailAssignedAt" in input;
+  if (hasEmailSettings && (typeof input.emailDefaultEnabled !== "boolean" || typeof input.emailEnabled !== "boolean" ||
+      typeof input.emailAssignedAt !== "number" || !Number.isFinite(input.emailAssignedAt) || input.emailAssignedAt < 0)) {
+    throw new RoomError("Invalid profile email settings.");
+  }
+  if ("lastEmailedOn" in input && (typeof input.lastEmailedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.lastEmailedOn))) {
+    throw new RoomError("Invalid email delivery date.");
   }
   if (!Array.isArray(input.favorites) || input.favorites.length > 30 ||
       input.favorites.some((value) => typeof value !== "string" || !value.trim() || value.trim().length > 200)) {
@@ -691,6 +704,9 @@ export function validateProfile(input: unknown): Profile {
     distanceCapMiles: input.distanceCapMiles,
     hostLocation,
     dietaryNeeds: dietaryNeeds(input.dietaryNeeds ?? []),
+    ...(hasEmailSettings ? { emailDefaultEnabled: input.emailDefaultEnabled as boolean,
+      emailEnabled: input.emailEnabled as boolean, emailAssignedAt: input.emailAssignedAt as number } : {}),
+    ...(typeof input.lastEmailedOn === "string" ? { lastEmailedOn: input.lastEmailedOn } : {}),
   };
 }
 
@@ -897,25 +913,18 @@ export async function createGroup(input: {
     text(input.location ?? "Unknown", "group location", 500),
     strategy
   );
+  const method = input.votingMethod ?? "randomized";
+  if (!["standard", "ranked", "randomized"].includes(method)) {
+    throw new RoomError("Invalid voting method.");
+  }
+  group.votingMethod = method === "randomized" ? Math.random() < 0.5 ? "standard" : "ranked" : method;
+  group.votingAssignment = method === "randomized" ? "randomized" : "explicit";
   if (hostControlled) {
-    const method = input.votingMethod ?? "standard";
-
-    if (!["standard", "ranked", "randomized"].includes(method)) {
-      throw new RoomError("Invalid voting method.");
-    }
     const timeout = input.timeoutSeconds ?? 0;
     if (![0, 30, 60, 120, 300].includes(timeout)) {
       throw new RoomError("Invalid voting timeout.");
     }
     group.hostId = user.uid;
-    group.votingMethod =
-      method === "randomized"
-        ? Math.random() < 0.5
-          ? "standard"
-          : "ranked"
-        : method;
-    group.votingAssignment =
-      method === "randomized" ? "randomized" : "explicit";
     group.timeoutSeconds = timeout;
     group.votingDeadlineMs = null;
     group.timedOutRounds = 0;
@@ -1086,6 +1095,10 @@ export async function getProfile(): Promise<Profile> {
 export async function saveProfile(input: Profile): Promise<Profile> {
   const user = await accountUser();
   const profile = validateProfile(input);
-  await setDoc(doc(db, "profiles", user.uid), profile);
-  return profile;
+  // Only the backend updates email settings; saving dining preferences must not overwrite them.
+  const fields = ["displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds"];
+  const preferences = { displayName: profile.displayName, favorites: profile.favorites, budgetRanges: profile.budgetRanges,
+    distanceCapMiles: profile.distanceCapMiles, hostLocation: profile.hostLocation, dietaryNeeds: profile.dietaryNeeds };
+  await setDoc(doc(db, "profiles", user.uid), preferences, { mergeFields: fields });
+  return getProfile();
 }

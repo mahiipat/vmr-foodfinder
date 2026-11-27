@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, DM_Sans } from "next/font/google";
 import "./globals.css";
+import EmailExperiment from "./components/emailExperiment";
 
 const cormorant = Cormorant_Garamond({
     variable: "--font-cormorant",
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     return (
         <html lang="en">
             <body className={`${cormorant.variable} ${dmSans.variable} antialiased`}>
+                <EmailExperiment />
                 {children}
             </body>
         </html>
