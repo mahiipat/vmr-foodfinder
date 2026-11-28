@@ -114,6 +114,17 @@ The worker needs **no Resend key, Google Places key, Yelp key, Firebase service-
 
 Schedules are best-effort and can be delayed or skipped by GitHub. Scheduled workflows in public repositories can be disabled after 60 days without repository activity; re-enable the workflow in Actions when needed. For a reliable class demonstration, use **Run workflow** rather than waiting for the clock.
 
+### Troubleshooting a failed Actions run
+
+`MODULE_TYPELESS_PACKAGE_JSON` is a Node module-format warning, not the cause of a failed network request. Do not change the whole app's module format merely to silence it.
+
+- **`Cannot reach ... /api/recommendations/jobs (ECONNREFUSED/ENOTFOUND/...)`:** verify the `FOODFINDER_BACKEND_URL` repository secret. Use the running production app's root HTTPS URL, without quotes, `/api`, or query strings. `localhost` on a GitHub runner is not your computer; local development requires a local worker invocation. DNS/TLS errors occur before Firebase or Gmail processing.
+- **401/403:** verify that the worker secret matches the Vercel environment and that Vercel deployment protection is not intercepting the request.
+- **404 or HTML instead of JSON:** verify the app URL, deploy the current API routes, and check for Vercel login redirects.
+- **500/502/503:** inspect Vercel function logs and Firebase/provider environment settings. A public Firebase backend needs server credentials; local emulator settings do not work in production.
+
+To test public reachability without sharing a secret, open `https://YOUR-PRODUCTION-DOMAIN/api/recommendations/jobs`. The application should return a JSON unauthorized error (or a JSON configuration error if the shared secret has not been set), not a connection failure or a Vercel login page. A 401 response without a secret is expected. Do not put the shared secret in the browser URL. After fixing secrets, start a new manual run; after changing code, commit/push first so Actions can use the update.
+
 The backend must remain available while the email workflow runs. Lobby recommendations do not wait for the schedule: open a new room's nominations page and suggestions load automatically, independently of whether the cron has run.
 
 ## Optional recommendation emails
