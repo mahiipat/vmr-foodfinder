@@ -5,6 +5,7 @@ import { generateRecommendations } from "../../../lib/generateRecommendations.ts
 import { GET as searchRestaurants } from "../restaurants/search/route.ts";
 import { GET as geocodeLocation } from "../places/geocode/route.ts";
 import { GET as lookupDietary } from "../yelp/dietary/route.ts";
+import nextServer from "next/server.js";
 
 // Call the existing provider handlers directly; no request back to our own HTTP server is needed.
 async function loadRecommendationData<T>(path: string): Promise<T> {
@@ -25,6 +26,7 @@ async function loadRecommendationData<T>(path: string): Promise<T> {
 }
 
 export async function GET(request: Request) {
+  await nextServer.connection();
   try {
     const user = await requireUser(request);
     const roomId = documentId(new URL(request.url).searchParams.get("roomId"));
