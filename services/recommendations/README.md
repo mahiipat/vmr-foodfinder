@@ -9,11 +9,11 @@ A small, separate Node.js cron task that calls the FoodFinder backend APIs, send
 3. Search for the top two cuisines (or popular restaurants for new users) through the existing `/api/restaurants/search` API. The main backend calls Google Places/Yelp; no provider keys are needed by the worker.
 4. Use the same search, filtering, and ranking for both kinds of jobs. Lobby jobs use the current group's budgets, dietary categories, and distance limits. Email jobs use the account's saved profile constraints and latest known room location, regardless of whether that room is still active. Use saved coordinates or geocode that location when a distance limit needs it. Rank by cuisine affinity, rating, proximity when available, and a small novelty bonus.
 5. Opening a nominations page calls authenticated `GET /api/recommendations?roomId=...`. If that room/member has no current recommendations, the main app generates and saves up to three immediately. **A group created after the email cron finishes still gets suggestions without another cron run.** Cached results are reused for one hour when constraints are unchanged. Changing your constraints reloads suggestions, and **Refresh suggestions** checks the current group constraints without starting the email worker.
-6. Independently send up to one email digest per opted-in user per UTC day through Gmail SMTP, after rechecking consent. Emails suggest restaurants to visit in the future and link to the app homepage, not to a nomination room. The backend records successful sends. Users without restaurant-choice history are skipped. No active room is required.
+6. Independently send email digests through Gmail SMTP at each account's selected frequency: None, Once a day, or Once a week. Eligibility is checked both when jobs are created and immediately before sending. Emails suggest restaurants for the future, not for an active room. Users without restaurant-choice history are skipped.
 
 The backend makes a full room scan for historical data, appropriate for this class MVP. Lobby recommendations are available in any nomination-phase room. Email jobs come from opted-in accounts with historical nominations, votes, or feedback, even when all their rooms are old or completed. Merely joining a room does not qualify. The most recent room with a usable location supplies the email search area; no extra location form is needed. Historical signals include older rooms for both flows. Names/emails/raw history are not sent to restaurant providers: only cuisine/diet search terms and the required search location are sent. Gmail receives the opted-in recipient and email content.
 
-Email uses a styled HTML digest with restaurant photos, cuisine, price, rating, address, and a **View restaurant** button. Recommendation explanations and raw restaurant URLs are not shown. Photos are attached inline (CID images), so Gmail does not need to access localhost to display them. Provider photo credits are retained when available. If a provider has no photo or a photo request fails, the digest still sends with a simple placeholder and logs the failure. A plain-text alternative is included for mail clients that do not display HTML.
+Email uses a styled HTML digest with restaurant photos, cuisine, price, rating, address, a **View restaurant** button, and **Save as preferred**. Saving opens a confirmation page in FoodFinder; if signed out, users log in and return to that page. Clicking an email link alone never changes data. Confirmation saves the restaurant name to the signed-in user's existing `profiles/{uid}.favorites`, which is listed under **My profile > Preferred restaurants** and prefills nominations in new rooms. Duplicate names are ignored and the existing 30-favorite limit applies. No email password or user-ID token is included in links. Recommendation explanations and raw restaurant URLs are not shown. Photos are attached inline (CID images), so Gmail does not need to access localhost to display them. Provider photo credits are retained when available. Missing photos use a placeholder. A plain-text alternative is included.
 
 ## Main app setup
 
@@ -32,7 +32,7 @@ Never prefix credentials or the worker secret with `NEXT_PUBLIC_`, commit them, 
 Recommendations and email preferences use these paths:
 
 - `roomRecommendations/{roomId}/members/{uid}`: restaurant details, explanation, score, generation time, and the input context used for invalidation.
-- `profiles/{uid}`: existing dining preferences plus `emailDefaultEnabled` (the original random choice), `emailEnabled` (the current checkbox), `emailAssignedAt`, and `lastEmailedOn`. Email addresses are read from Firebase Auth rather than copied into these documents. A missing profile is initialized with unrestricted dining defaults.
+- `profiles/{uid}`: existing dining preferences and `favorites`, plus `emailDefaultFrequency` (original `none`/`weekly` assignment), `emailFrequency` (current `none`/`daily`/`weekly` choice), `emailAssignedAt`, and `lastEmailedOn`. Email addresses are read from Firebase Auth rather than copied into documents. A missing profile is initialized with unrestricted dining defaults.
 
 The updated prototype Firestore rules let account owners read their profiles and edit dining preferences, while email fields can only be changed through the server APIs. Clients cannot change or erase the original random assignment. Room recommendation documents remain Admin-only. **Deploy the updated Firestore rules before deploying the updated app.** The API verifies Firebase ID tokens and room membership before returning suggestions. Worker endpoints require the shared secret. Keep that secret private: it grants access to recommendation inputs across rooms. Review these prototype rules before broadly sharing the app.
 
@@ -130,7 +130,7 @@ SMTP_FROM=your-address@gmail.com
 
 Gmail applies sending quotas and abuse checks, and may block a hosted runner's login. Check Gmail account alerts if sending fails. An app password requires 2-Step Verification. Never show the password while recording. Recipients do not need to share your sender address; their FoodFinder account email is used.
 
-Accounts receive a 50/50 randomized initial email setting for the class study, saved once in their profile. Users can opt in or out at **My profile > Email me restaurant recommendations**; the checkbox saves immediately and never resets their choice. Saved budget/diet/distance defaults apply to emails; a room's temporary choices or other members' restrictions do not. No active room or additional form is needed. Guests can receive in-app suggestions but cannot receive email. No digest is sent for missing restaurant history, missing location history, empty results, a disabled email setting, or an account already emailed that UTC day. Email jobs are skipped without restaurant lookups when the worker has no email credentials.
+Accounts receive a 50/50 randomized initial frequency of **None or Once a week**, saved once in their profile. **My profile > Restaurant recommendation emails** offers **None, Once a day, and Once a week**, saved immediately. The first enabled digest is eligible at the next cron run; after a successful send, daily waits until a later UTC date and weekly waits at least seven UTC calendar days. Changing frequency does not clear the last-send date or reset the experiment. Saved profile constraints apply to emails, not temporary room restrictions. Guests cannot receive email. No digest is sent without restaurant/location history or matching results. SMTP must be configured.
 
 ### Manual email A/B assignment
 
@@ -138,26 +138,26 @@ The app performs its own random assignment; it does not use Firebase A/B Testing
 
 The user's `profiles/{uid}` document records:
 
-- `emailDefaultEnabled`: the original randomly assigned boolean. This never changes when the checkbox is toggled.
+- `emailDefaultFrequency`: original assigned `none` or `weekly`. This never changes when the frequency control changes.
 - `emailAssignedAt`: initial assignment time in milliseconds.
-- `emailEnabled`: the current checkbox setting; this controls actual email delivery.
-- `lastEmailedOn`: the last successful send date, used for the daily limit.
+- `emailFrequency`: current `none`, `daily`, or `weekly`; controls actual delivery.
+- `lastEmailedOn`: last successful send date; used for both daily and weekly limits.
 
-No assignment-source field, experiment ID, or migration logic is needed before deployment. The old local `recommendationSettings` collection is not used. Regular profile saves only update dining preference fields, so they cannot overwrite email settings or a daily-send receipt.
+No assignment-source field or experiment ID is needed. The old local `recommendationSettings` collection is not used. Previously tested boolean email fields are replaced on first initialization of the new frequency assignment. Once assigned, frequencies are not rerandomized. Deploy the updated rules before the app. Regular profile saves do not overwrite frequency settings or send receipts.
 
-Compare outcomes by the **original assigned default**, not just current `emailEnabled`: people may opt in or out after assignment. Randomization is independent per account, so 50/50 probability does not guarantee equal counts in a small sample. The email footer links to profile controls without claiming the user explicitly opted in.
+Compare outcomes by **original `emailDefaultFrequency`**, not current `emailFrequency`, because users may change frequency. Independent 50/50 assignments do not guarantee equal small cohorts. The footer links to frequency controls without claiming explicit opt-in.
 
 ### Demo without an active room
 
 1. Configure the SMTP GitHub secrets using your Gmail account and app password. Sign into FoodFinder with the inbox where you want to receive the demo email.
-2. Use an account that has previously nominated or voted for restaurants. Save budget/diet/distance preferences in the profile and enable recommendation emails.
+2. Use an account that has previously nominated or voted for restaurants. Save dining preferences in the profile and choose **Once a day** or **Once a week** for recommendation emails.
 3. Close FoodFinder. All your past rooms can be completed; none needs to remain in nominations.
 4. Run **Actions > Restaurant recommendations > Run workflow** and show the received email, which includes restaurant details and links.
 5. Separately create a new group and open nominations. Suggestions load automatically using the current group's constraints and your history. **Do not rerun the email worker for this step.**
 
-Rehearsal sends count toward the same one-email-per-UTC-day limit as scheduled runs. Toggling consent or opening another room does not reset it. Keep email opted out until ready to record if an earlier scheduled run might use that day's send.
+Rehearsal sends count toward the same selected frequency limit as scheduled runs. Changing to None and back, clicking Save as preferred, or opening another room does not reset it. Keep frequency at None until ready to record. Local email links require the local app to remain running, including for saving a preferred restaurant.
 
-For this MVP, unsubscribing requires signing in to the profile. There is no one-click unsubscribe token or email-verification flow. SMTP acceptance is recorded, not inbox delivery. Unlike the old email provider, SMTP has no idempotency guarantee: if Gmail accepts a message but the connection or receipt write fails, a later run might send a duplicate. Inspect logs and the inbox before manually retrying an ambiguous failure. The daily backend receipt and non-overlapping workflow prevent ordinary repeat sends, but do not provide exactly-once delivery.
+For this MVP, changing frequency to None requires signing into the profile. There is no one-click unsubscribe token or email-verification flow. SMTP acceptance is recorded, not inbox delivery. SMTP has no idempotency guarantee: if Gmail accepts a message but the connection or receipt write fails, a later run might send a duplicate. Inspect logs and the inbox before retrying an ambiguous failure. Backend receipts and non-overlapping workflow runs prevent ordinary repeats, but do not guarantee exactly-once delivery.
 
 ## Validation
 

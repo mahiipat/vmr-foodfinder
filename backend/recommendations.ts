@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { GroupData, Preference, Profile } from "./AppBackend.ts";
 import { adminServices } from "./admin.ts";
 import { ensureRecommendationSettings } from "./recommendationSettings.ts";
+import { isEmailDue } from "../lib/emailFrequency.ts";
 import { nameKey, recommendationContext, tasteHistory, type EmailRecommendationJob, type Recommendation, type RoomRecommendationJob, type SavedRecommendations } from "../lib/recommendations.ts";
 
 export class RecommendationError extends Error {
@@ -82,7 +83,7 @@ export async function recommendationJobs(): Promise<EmailRecommendationJob[]> {
     }
     if (!user.email || user.disabled) continue;
     const settings = await ensureRecommendationSettings(uid);
-    if (!settings.emailEnabled || settings.lastEmailedOn === new Date().toISOString().slice(0, 10)) continue;
+    if (!isEmailDue(settings.emailFrequency, settings.lastEmailedOn)) continue;
     const profile = (await db.collection("profiles").doc(uid).get()).data() as Profile | undefined;
     const preference: Preference = {
       memberId: uid, favorites: profile?.favorites ?? [], readyToVote: false,
