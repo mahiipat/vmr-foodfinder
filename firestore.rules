@@ -43,11 +43,12 @@ service cloud.firestore {
     function validRoom(data) {
       return data.keys().hasOnly(['version', 'groupName', 'location', 'createdAt', 'tieStrategy',
           'phase', 'round', 'members', 'preferences', 'restaurants', 'candidateIds', 'votes',
-          'initialVotes', 'winnerId', 'reaskReason', 'feedback', 'study']) &&
+          'initialVotes', 'winnerId', 'reaskReason', 'feedback', 'study',
+          'hostId', 'votingMethod', 'votingAssignment', 'timeoutSeconds', 'votingDeadlineMs', 'timedOutRounds']) &&
         data.version == 2 && data.groupName is string && data.groupName.size() <= 100 &&
         data.location is string && data.location.size() <= 500 && data.createdAt is number &&
         data.tieStrategy in ['random', 'runoff'] &&
-        data.phase in ['nominations', 'voting', 'runoff', 'results'] && data.round in [0, 1] &&
+        data.phase in ['nominations', 'voting', 'runoff', 'tie', 'results'] && data.round in [0, 1] &&
         data.members is map && data.members.size() <= 30 &&
         data.preferences is map && data.preferences.size() <= 30 &&
         data.restaurants is map && data.restaurants.size() <= 900 &&
@@ -57,10 +58,17 @@ service cloud.firestore {
         data.feedback is map && data.feedback.size() <= 30 &&
         (data.winnerId == null || data.winnerId is string) &&
         (data.reaskReason == null || data.reaskReason is string) &&
-        (!('study' in data) || validStudy(data.study));
+        (!('study' in data) || validStudy(data.study)) &&
+        (!('hostId' in data) || (data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 128)) &&
+        (!('votingMethod' in data) || data.votingMethod in ['standard', 'ranked']) &&
+        (!('votingAssignment' in data) || data.votingAssignment in ['explicit', 'randomized']) &&
+        (!('timeoutSeconds' in data) || data.timeoutSeconds in [0, 30, 60, 120, 300]) &&
+        (!('votingDeadlineMs' in data) || data.votingDeadlineMs == null || boundedNumber(data.votingDeadlineMs, 1000000000000000)) &&
+        (!('timedOutRounds' in data) || (data.timedOutRounds is int && data.timedOutRounds >= 0 && data.timedOutRounds <= 2));
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['displayName', 'favorites', 'budgetRanges', 'distanceCapMiles', 'hostLocation']) &&
+      return data.keys().hasOnly(['displayName', 'favorites', 'budgetRanges', 'distanceCapMiles', 'hostLocation', 'dietaryNeeds']) &&
+        (!('dietaryNeeds' in data) || (data.dietaryNeeds is list && data.dietaryNeeds.size() <= 5 && data.dietaryNeeds.hasOnly(['vegetarian', 'vegan', 'gluten_free', 'halal', 'kosher']))) &&
         data.displayName is string && data.displayName.size() <= 100 &&
         data.favorites is list && data.favorites.size() <= 30 &&
         data.budgetRanges is list && data.budgetRanges.size() > 0 && data.budgetRanges.size() <= 4 &&
@@ -95,19 +103,24 @@ service cloud.firestore {
     }
     function validRoomParameters(name, p) {
       let common = ['group_id', 'experiment_id', 'tie_strategy', 'group_cohort', 'phase', 'round',
-        'member_count', 'nomination_count', 'candidate_count', 'elapsed_seconds', 'dietary_policy'];
+      'member_count', 'nomination_count', 'candidate_count', 'elapsed_seconds', 'dietary_policy',
+      'voting_method', 'voting_assignment', 'timeout_seconds'];
       let extra = p.keys().toSet().difference(common.toSet());
       return boundedText(p.group_id, 128) && p.experiment_id == 'tie_strategy_v1' &&
         p.tie_strategy in ['random', 'runoff'] && runId(p.group_cohort) &&
-        p.phase in ['nominations', 'voting', 'runoff', 'results'] && p.round in [0, 1] &&
+        p.phase in ['nominations', 'voting', 'runoff', 'tie', 'results'] && p.round in [0, 1] &&
         boundedNumber(p.member_count, 30) && boundedNumber(p.nomination_count, 900) &&
         boundedNumber(p.candidate_count, 900) && boundedNumber(p.elapsed_seconds, 1000000000000) &&
+        p.get('voting_method', 'standard') in ['standard', 'ranked'] &&
+        p.get('voting_assignment', 'explicit') in ['explicit', 'randomized'] &&
+        p.get('timeout_seconds', 0) in [0, 30, 60, 120, 300] &&
         p.dietary_policy in ['keep_unknown', 'prune_unknown'] && (
           (name in ['group_created', 'ready_to_vote', 'readiness_withdrawn'] && extra.size() == 0) ||
           (name == 'experiment_assigned' && extra.hasOnly(['assignment_source']) && p.assignment_source in ['randomized', 'explicit']) ||
           (name == 'group_joined' && extra.hasOnly(['returning_member', 'account_type']) && p.returning_member is bool && p.account_type in ['guest', 'registered']) ||
           (name == 'shortlist_evaluated' && extra.hasOnly(['eligible_count', 'pruned_count', 'all_pruned']) && boundedNumber(p.eligible_count, 900) && boundedNumber(p.pruned_count, 900) && p.all_pruned is bool) ||
           (name in ['all_choices_pruned', 'shortlist_empty'] && extra.hasOnly(['reset_member_count']) && boundedNumber(p.reset_member_count, 30)) ||
+          (name == 'voting_timed_out' && extra.hasOnly(['submitted_count']) && boundedNumber(p.submitted_count, 30)) ||
           (name == 'voting_started' && extra.hasOnly(['eligible_count']) && boundedNumber(p.eligible_count, 900)) ||
           (name == 'votes_submitted' && extra.hasOnly(['selected_restaurant_count', 'replaced_ballot']) && boundedNumber(p.selected_restaurant_count, 900) && p.replaced_ballot is bool) ||
           (name in ['voting_round_completed', 'tie_detected'] && extra.hasOnly(['had_tie', 'tied_count']) && p.had_tie is bool && boundedNumber(p.tied_count, 900)) ||
@@ -146,12 +159,60 @@ service cloud.firestore {
         data.clientTimeMs is number && data.clientTimeMs >= 0 && data.clientTimeMs <= 1000000000000000 &&
         validContext(data.context) && validParameters(data.eventName, data.parameters);
     }
+    function validVotingTransition(old, next) {
+      let host = old.get('hostId', '');
+      let deadline = old.get('votingDeadlineMs', null);
+      let active = old.phase in ['voting', 'runoff'];
+      let expired = deadline != null && request.time.toMillis() >= deadline;
+      let previousTimeouts = old.get('timedOutRounds', 0);
+      let nextTimeouts = next.get('timedOutRounds', 0);
+      return
+        next.get('hostId', '') == host &&
+        next.get('votingMethod', 'standard') == old.get('votingMethod', 'standard') &&
+        next.get('votingAssignment', 'explicit') == old.get('votingAssignment', 'explicit') &&
+        next.get('timeoutSeconds', 0) == old.get('timeoutSeconds', 0) &&
+        (next.tieStrategy == old.tieStrategy ||
+          (old.phase == 'tie' && host == request.auth.uid)) &&
+        (old.phase != 'tie' ||
+          (host == request.auth.uid && next.phase in ['runoff', 'results'])) &&
+        (host == '' || !active ||
+          (request.auth.uid in old.members &&
+            next.members == old.members &&
+            next.preferences == old.preferences &&
+            next.restaurants == old.restaurants &&
+            next.round == old.round &&
+            next.candidateIds == old.candidateIds &&
+            next.initialVotes == old.initialVotes &&
+            next.votes.diff(old.votes).affectedKeys().hasOnly([request.auth.uid]) &&
+            next.phase in [old.phase, 'tie', 'results'])) &&
+        (!active || !expired ||
+          (next.votes == old.votes &&
+            next.phase in ['tie', 'results'] &&
+            nextTimeouts == previousTimeouts + 1)) &&
+        (nextTimeouts == previousTimeouts ||
+          (active && expired &&
+            nextTimeouts == previousTimeouts + 1 &&
+            next.phase in ['tie', 'results'])) &&
+        (!active || next.phase != old.phase ||
+          next.get('votingDeadlineMs', null) == deadline) &&
+        (!(next.phase in ['tie', 'results']) ||
+          next.get('votingDeadlineMs', null) == null) &&
+        (old.phase != 'results' ||
+          (next.phase == 'results' &&
+            next.winnerId == old.winnerId &&
+            next.votes == old.votes));
+    }
     match /rooms/{roomId} {
       allow get: if signedIn();
-      allow create: if signedIn() && validRoom(request.resource.data);
+      allow create: if signedIn() && validRoom(request.resource.data) &&
+        (!('hostId' in request.resource.data) ||
+          (request.resource.data.hostId == request.auth.uid &&
+            request.resource.data.phase == 'nominations' &&
+            request.resource.data.votingDeadlineMs == null &&
+            request.resource.data.timedOutRounds == 0));
       allow update: if signedIn() && validRoom(request.resource.data) &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.tieStrategy == resource.data.tieStrategy &&
+        validVotingTransition(resource.data, request.resource.data) &&
         (!('study' in resource.data) ||
           (request.resource.data.study.runId == resource.data.study.runId &&
            request.resource.data.study.environment == resource.data.study.environment &&

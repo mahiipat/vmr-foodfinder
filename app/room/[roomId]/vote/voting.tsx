@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     submitVotes,
+    closeExpiredVoting,
     subscribeRoomState,
     userErrorMessage,
     type RoomState,
@@ -21,8 +22,36 @@ export default function Voting({ roomId }: { roomId: string }) {
     const hydratedRound = useRef<number | null>(null);
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
+    const [now, setNow] = useState(Date.now);
+    const deadline = state?.votingDeadlineMs ?? null;
+    const round = state?.round ?? 0;
+    const remaining = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+    const ranked = state?.votingMethod === "ranked" && state.round === 0;
+    const active = state?.phase === "voting" || state?.phase === "runoff";
+    const closed = !active || remaining === 0;
 
     useEffect(() => trackScreen("voting"), [roomId]);
+
+    useEffect(() => {
+        if (deadline === null || !active || !memberId) return;
+
+        let pending = false;
+
+        const tick = () => {
+            setNow(Date.now());
+
+            if (Date.now() >= deadline && !pending) {
+                pending = true;
+                void closeExpiredVoting(roomId, memberId, round)
+                    .catch((err) => setError(userErrorMessage(err)))
+                    .finally(() => { pending = false; });
+            }
+        };
+
+        tick();
+        const timer = window.setInterval(tick, 1000);
+        return () => window.clearInterval(timer);
+    }, [deadline, active, memberId, roomId, round]);
 
     useEffect(() => {
         hydratedRound.current = null;
@@ -31,7 +60,7 @@ export default function Voting({ roomId }: { roomId: string }) {
             setState(nextState);
             setLoaded(true);
             if (nextState?.phase === "nominations") router.replace(`/room/${roomId}/nominations`);
-            if (nextState?.phase === "results") router.replace(`/room/${roomId}/results`);
+            if (nextState?.phase === "results" || nextState?.phase === "tie") router.replace(`/room/${roomId}/results`);
             if (!nextState || !memberId || hydratedRound.current === nextState.round) return;
             setSelected(nextState.votesByMember[memberId] || []);
             hydratedRound.current = nextState.round;
@@ -53,7 +82,7 @@ export default function Voting({ roomId }: { roomId: string }) {
     }
 
     async function submitVote() {
-        if (selected.length === 0 || !memberId || !state || saving) return;
+        if (closed || selected.length === 0 || !memberId || !state || saving) return;
         setSaving(true);
         setError("");
         try {
@@ -66,7 +95,7 @@ export default function Voting({ roomId }: { roomId: string }) {
         } finally { setSaving(false); }
     }
 
-    const eligible = state?.options || [];
+    const eligible = [...(state?.options || [])].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
     if (!loaded) return <main className="min-h-screen bg-[#F0EADF] p-10">Loading...</main>;
 
@@ -84,8 +113,17 @@ export default function Voting({ roomId }: { roomId: string }) {
                 <section className="relative z-10 px-6 pt-20 text-center">
                     <p className="text-[10px] uppercase tracking-[0.35em] text-[#777466]"> The final say </p>
                     <h1 className="mt-5 font-serif text-[clamp(4rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">{state?.phase === "runoff" ? "Runoff vote." : "Cast your vote."}</h1>
-                    <p className="mx-auto mt-8 max-w-md text-sm leading-7 text-[#68665A]">{state?.phase === "runoff" ? "It's a tie! Choose one of the tied restaurants." : "Every opinion matters. Choose all restaurants you would be happy to visit."}</p>
+                    <p className="mx-auto mt-8 max-w-md text-sm leading-7 text-[#68665A]"> {state?.phase === "runoff" ? "It's a tie! Choose one of the tied restaurants." : ranked ? "Rank restaurants in preference order, starting with your favorite." : "Every opinion matters. Choose all restaurants you would be happy to visit."} </p>
                     <p className="mt-4 text-xs uppercase tracking-[0.2em] text-[#777466]"> Voting as {memberName || "Guest"} </p>
+                    {remaining !== null && (
+                        <div className="mt-6">
+                            <p className="text-[10px] uppercase tracking-[0.25em] text-[#777466]">Time Remaining </p>
+                            <p role="timer" className={`mt-2 font-mono text-3xl ${remaining <= 10 ? "text-[#9C5A49]" : "text-[#343329]"}`}>
+                                {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+                            </p>
+                        </div>
+                    )}
+                    {remaining === 0 && <p role="status" className="mt-3 text-sm">Time is up. Closing voting...</p>}
                 </section>
 
                 <section className="relative z-10 mx-auto mt-16 max-w-3xl px-8 pb-24">
@@ -93,7 +131,7 @@ export default function Voting({ roomId }: { roomId: string }) {
                         {eligible.length === 0 && <p className="py-10 text-center text-sm text-[#68665A]">No eligible restaurants. Return to nominations.</p>}
 
                         {eligible.map((restaurant, index) => (
-                            <button key={restaurant.id} onClick={() => toggleRestaurant(restaurant.id)} className={`flex w-full items-center justify-between gap-5 border-b border-[#343329]/25 px-4 py-7 text-left transition ${selected.includes(restaurant.id) ? "bg-[#D9D9C5]/60" : "hover:bg-white/30"}`}>
+                            <button key={restaurant.id} onClick={() => toggleRestaurant(restaurant.id)} disabled={closed || saving} aria-pressed={selected.includes(restaurant.id)} className={`flex w-full items-center justify-between gap-5 border-b border-[#343329]/25 px-4 py-7 text-left transition ${selected.includes(restaurant.id) ? "bg-[#D9D9C5]/60" : "hover:bg-white/30"}`}>
                                 <div className="flex items-center gap-6">
                                     <span className="text-[10px] text-[#777466]">{String(index + 1).padStart(2, "0")}</span>
                                     <div>
@@ -103,16 +141,16 @@ export default function Voting({ roomId }: { roomId: string }) {
                                     </div>
                                 </div>
                                 <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#343329] ${selected.includes(restaurant.id) ? "bg-[#343329] text-white" : ""}`}>
-                                    {selected.includes(restaurant.id) && "✓"}
+                                    {selected.includes(restaurant.id) && (ranked ? selected.indexOf(restaurant.id) + 1 : "✓")}
                                 </span>
                             </button>
                         ))}
                     </div>
 
                     <div className="mt-14 text-center">
-                        <p className="text-sm text-[#68665A]">{state?.phase === "runoff" ? "Runoff: choose one of the tied restaurants." : "Select as many restaurants as you like."}</p>
+                        <p className="text-sm text-[#68665A]">{state?.phase === "runoff" ? "Runoff: choose one of the tied restaurants." : ranked ? "Your first selection is #1. Remove and reselect to change the order." : "Select as many restaurants as you like."} </p>
                         {error && <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p>}
-                        <button onClick={submitVote} disabled={selected.length === 0 || !memberId || saving} className="mt-8 rounded-full bg-[#343329] px-12 py-4 text-[11px] uppercase tracking-[0.2em] text-white hover:bg-[#565344] disabled:opacity-40">
+                        <button onClick={submitVote} disabled={closed || selected.length === 0 || !memberId || saving} className="mt-8 rounded-full bg-[#343329] px-12 py-4 text-[11px] uppercase tracking-[0.2em] text-white hover:bg-[#565344] disabled:opacity-40">
                             Submit My Vote →
                         </button>
                         {!memberId && <p className="mt-4 text-xs text-[#9C5A49]">Join the group room before voting.</p>}
