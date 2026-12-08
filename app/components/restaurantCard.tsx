@@ -34,7 +34,7 @@ export default function RestaurantCard({ restaurant, size = "small", dietaryNeed
                 <p className={`mt-3 text-[#68665A] ${large ? "text-sm" : "text-xs"}`}>{details.join(" · ")}</p>
                 <p className="mt-2 text-xs text-[#777466]">
                     {restaurant.reviewCount > 0
-                        ? `★ ${restaurant.rating.toFixed(1)} (${restaurant.reviewCount.toLocaleString()} Google reviews)`
+                        ? `★ ${restaurant.rating.toFixed(1)} (${restaurant.reviewCount.toLocaleString()} ${restaurant.id.startsWith("yelp-") ? "Yelp" : "Google"} reviews)`
                         : "No Google ratings yet"}
                 </p>
                 {restaurant.address && <p className="mt-2 text-xs text-[#777466]">{restaurant.address}</p>}
@@ -67,7 +67,7 @@ export default function RestaurantCard({ restaurant, size = "small", dietaryNeed
 
 function Photo({ restaurant, large }: { restaurant: Restaurant; large: boolean }) {
     const height = large ? "h-72" : "h-36";
-    if (!restaurant.photoName) {
+    if (!restaurant.photoName && !restaurant.imageUrl) {
         return (
             <div className={`flex ${height} items-center justify-center bg-[#343329]/10 font-serif text-5xl text-[#777466]`}>
                 {restaurant.name.charAt(0).toUpperCase()}
@@ -77,12 +77,19 @@ function Photo({ restaurant, large }: { restaurant: Restaurant; large: boolean }
     return (
         // plain <img>: the photo comes from our own redirect route, which next/image can't optimize
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-            src={placePhotoUrl(restaurant.photoName, large ? 1000 : 400)}
+        <div><img
+            src={restaurant.photoName ? placePhotoUrl(restaurant.photoName, large ? 1000 : 400) : restaurant.imageUrl}
             alt={restaurant.name}
             loading="lazy"
             className={`${height} w-full object-cover`}
         />
+        {restaurant.photoAttributions?.length ? <p className="px-3 py-1 text-[10px] text-[#777466]">
+            Photo: {restaurant.photoAttributions.map((author, index) => <span key={index}>
+                {index > 0 ? ", " : ""}{author.uri?.startsWith("https://")
+                    ? <a href={author.uri} target="_blank" rel="noopener noreferrer" className="underline">{author.displayName}</a>
+                    : author.displayName}
+            </span>)}
+        </p> : null}</div>
     );
 }
 

@@ -29,6 +29,7 @@ export async function GET(request: Request) {
             "X-Goog-FieldMask": "places.formattedAddress,places.location",
         },
         body: JSON.stringify({ textQuery: query, pageSize: 1 }),
+        signal: AbortSignal.timeout(15000),
     });
 
     if (!res.ok) {

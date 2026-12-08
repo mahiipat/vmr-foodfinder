@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts services/recommendations/*.test.ts",
     "study:export": "node scripts/export-study.mjs"
   },
   "dependencies": {
     "firebase": "^13.1.0",
+    "firebase-admin": "^14.5.1",
     "next": "16.4.3",
     "react": "19.3.0",
     "react-dom": "19.3.0"

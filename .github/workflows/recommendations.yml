@@ -1,0 +1,50 @@
+name: Restaurant recommendations
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restaurant-recommendations
+  cancel-in-progress: false
+
+jobs:
+  recommend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FOODFINDER_BACKEND_URL: ${{ secrets.FOODFINDER_BACKEND_URL }}
+      RECOMMENDATION_WORKER_SECRET: ${{ secrets.RECOMMENDATION_WORKER_SECRET }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+    steps:
+      - name: Check configuration
+        shell: bash
+        run: |
+          if [[ -z "$FOODFINDER_BACKEND_URL" || -z "$RECOMMENDATION_WORKER_SECRET" ]]; then
+            echo "::error::Add FOODFINDER_BACKEND_URL and RECOMMENDATION_WORKER_SECRET in repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+
+      - name: Install email dependency
+        run: npm ci --prefix services/recommendations --omit=dev
+
+      - name: Send recommendation email digests
+        run: node --experimental-strip-types services/recommendations/worker.ts

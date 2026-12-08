@@ -18,7 +18,8 @@ export type Restaurant = {
   priceLevel?: string; priceLabel: string; distanceMiles: number | null;
   rating: number; reviewCount: number; lat?: number; lng?: number; address?: string;
   // Google Places details (only on restaurants picked from search)
-  placeId?: string; photoName?: string; mapsUrl?: string; website?: string;
+  placeId?: string; photoName?: string; imageUrl?: string; mapsUrl?: string; website?: string;
+  photoAttributions?: Array<{ displayName: string; uri?: string }>;
   // Yelp dietary info: dietaryChecked is false when the restaurant wasn't found on Yelp
   dietaryTags?: DietaryTag[]; dietaryChecked?: boolean; yelpUrl?: string;
 };
