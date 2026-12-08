@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { GroupData, Preference, Profile } from "./AppBackend.ts";
 import { adminServices } from "./admin.ts";
+import { ensureRecommendationSettings } from "./recommendationSettings.ts";
 import { nameKey, recommendationContext, tasteHistory, type EmailRecommendationJob, type Recommendation, type RoomRecommendationJob, type SavedRecommendations } from "../lib/recommendations.ts";
 
 export class RecommendationError extends Error {
@@ -62,11 +63,8 @@ export async function recommendationJobs(): Promise<EmailRecommendationJob[]> {
   const snapshot = await db.collection("rooms").get();
   const rooms = snapshot.docs.map((doc) => ({ id: doc.id, room: doc.data() as GroupData })).filter(({ room }) => room.version === 2);
   const jobs: EmailRecommendationJob[] = [];
-  const subscribers = await db.collection("recommendationSettings").where("emailEnabled", "==", true).get();
-  for (const subscriber of subscribers.docs) {
-    const settings = subscriber.data();
-    if (settings.lastEmailedOn === new Date().toISOString().slice(0, 10)) continue;
-    const uid = subscriber.id;
+  const memberIds = new Set(rooms.flatMap(({ room }) => Object.keys(room.members)));
+  for (const uid of memberIds) {
     const history = tasteHistory(rooms.map(({ room }) => room), uid);
     if (history.length === 0) continue;
     const latestRoom = rooms.map(({ room }) => room)
@@ -83,6 +81,8 @@ export async function recommendationJobs(): Promise<EmailRecommendationJob[]> {
       throw error;
     }
     if (!user.email || user.disabled) continue;
+    const settings = await ensureRecommendationSettings(uid);
+    if (!settings.emailEnabled || settings.lastEmailedOn === new Date().toISOString().slice(0, 10)) continue;
     const profile = (await db.collection("profiles").doc(uid).get()).data() as Profile | undefined;
     const preference: Preference = {
       memberId: uid, favorites: profile?.favorites ?? [], readyToVote: false,

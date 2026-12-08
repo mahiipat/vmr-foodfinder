@@ -42,6 +42,15 @@ Use the existing public web configuration in [backend/firebase.js](backend/fireb
 
 That credential-free setup applies to the original room flows. For asynchronous recommendations, follow [the service setup and GitHub Actions instructions](services/recommendations/README.md). Existing voting and room listeners are unchanged; recommendations do not block either flow.
 
+### Manual A/B assignments
+
+These experiments use application-generated random assignments stored in Firestore, **not Firebase A/B Testing**:
+
+- **Email default, per registered account:** initial email delivery is enabled with probability 50%, otherwise disabled. The user's existing `profiles/{uid}` document stores the original `emailDefaultEnabled`, current `emailEnabled`, and `emailAssignedAt`. Changing the checkbox never changes the original default. There are no experiment-ID, assignment-source, or legacy-migration fields for this undeployed MVP. See the [email experiment details](services/recommendations/README.md#manual-email-ab-assignment).
+- **Voting method, per new group:** standard versus ranked-choice voting is assigned with probability 50% each by default. `rooms/{roomId}.votingMethod` stores the chosen arm and `.votingAssignment` is `randomized`. The assignment is written with the new group and reused for every member and visit. `createdAt` records group/assignment creation time. Existing rooms are not reassigned. Explicit API overrides remain supported for tests and are marked `explicit`; exclude those when analyzing the randomized voting experiment.
+
+Voting events already include `voting_method` and `voting_assignment`, and the study exporter includes these fields and separate `votingMethods` comparisons. Do not confuse the voting-method experiment with the separate tiebreak assignment in `study.assignmentSource`. Independent coin flips give 50/50 probability, not guaranteed equal cohort sizes.
+
 If live group creation returns `auth/configuration-not-found`, Firebase Authentication has not been initialized for the project associated with the configured API key. Open [Firebase Authentication](https://console.firebase.google.com/project/movie-voting-app-663bb/authentication), click **Get started**, then enable **Anonymous** under **Sign-in method**. Enable **Email/Password** for login/signup. Anonymous sign-in supplies guest IDs automatically; it does not require users to create accounts. If Auth is already initialized in your intended project, compare its web app configuration in Project settings with the configuration in [backend/firebase.js](backend/firebase.js). Enabling Firestore or running the emulator does not enable live Authentication.
 
 [firebase.json](firebase.json) selects [firestore.rules](firestore.rules) and local emulator ports. The prototype rules permit authenticated room reads/writes, validate the room shape, and restrict account profiles to their owners. They intentionally do not isolate members' fields within shared room documents. Review them before using real user data.

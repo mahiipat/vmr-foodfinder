@@ -29,12 +29,12 @@ The Next.js app needs these **server-only** environment variables, followed by a
 
 Never prefix credentials or the worker secret with `NEXT_PUBLIC_`, commit them, or put the service-account JSON in GitHub Actions. Only the main app needs database access. No new Firebase database is required.
 
-Two new, Admin-only data paths are used:
+Recommendations and email preferences use these paths:
 
 - `roomRecommendations/{roomId}/members/{uid}`: restaurant details, explanation, score, generation time, and the input context used for invalidation.
-- `recommendationSettings/{uid}`: email opt-in and last successful email day. Email budget/diet/distance preferences come from the existing `profiles/{uid}` record, with unrestricted defaults if no profile exists. Email addresses are read from Firebase Auth rather than copied into these documents.
+- `profiles/{uid}`: existing dining preferences plus `emailDefaultEnabled` (the original random choice), `emailEnabled` (the current checkbox), `emailAssignedAt`, and `lastEmailedOn`. Email addresses are read from Firebase Auth rather than copied into these documents. A missing profile is initialized with unrestricted dining defaults.
 
-The existing Firestore rules already deny client access to these paths, so **no rules changes are needed**. The API verifies Firebase ID tokens and room membership before returning suggestions. Worker endpoints require the shared secret. Keep that secret private: it grants access to recommendation inputs across rooms.
+The updated prototype Firestore rules let account owners read their profiles and edit dining preferences, while email fields can only be changed through the server APIs. Clients cannot change or erase the original random assignment. Room recommendation documents remain Admin-only. **Deploy the updated Firestore rules before deploying the updated app.** The API verifies Firebase ID tokens and room membership before returning suggestions. Worker endpoints require the shared secret. Keep that secret private: it grants access to recommendation inputs across rooms. Review these prototype rules before broadly sharing the app.
 
 Changed room preferences invalidate saved suggestions and cause generation on the next read. If preferences change during generation, the API returns 409 and asks the user to refresh. The UI also rechecks saved results before nominating. Results older than one hour are regenerated. This is display expiry, **not automatic deletion**; emailed photos also remain in the recipient's mailbox. Review your provider's storage, attribution, and refresh terms before a public deployment. Price bands and straight-line distances are approximations. Dietary categories are advisory, not allergy guarantees; missing required categories yield no suggestion instead of claiming suitability.
 
@@ -130,7 +130,22 @@ SMTP_FROM=your-address@gmail.com
 
 Gmail applies sending quotas and abuse checks, and may block a hosted runner's login. Check Gmail account alerts if sending fails. An app password requires 2-Step Verification. Never show the password while recording. Recipients do not need to share your sender address; their FoodFinder account email is used.
 
-Users opt in or out at **My profile > Email me restaurant recommendations**; the checkbox saves immediately. Saved budget/diet/distance defaults apply to emails; a room's temporary choices or other members' restrictions do not. No active room or additional form is needed. Guests can receive in-app suggestions but cannot opt into email. No digest is sent for missing restaurant history, missing location history, empty results, an opted-out account, or an account already emailed that UTC day. Email jobs are skipped without restaurant lookups when the worker has no email credentials.
+Accounts receive a 50/50 randomized initial email setting for the class study, saved once in their profile. Users can opt in or out at **My profile > Email me restaurant recommendations**; the checkbox saves immediately and never resets their choice. Saved budget/diet/distance defaults apply to emails; a room's temporary choices or other members' restrictions do not. No active room or additional form is needed. Guests can receive in-app suggestions but cannot receive email. No digest is sent for missing restaurant history, missing location history, empty results, a disabled email setting, or an account already emailed that UTC day. Email jobs are skipped without restaurant lookups when the worker has no email credentials.
+
+### Manual email A/B assignment
+
+The app performs its own random assignment; it does not use Firebase A/B Testing or Remote Config. Registered accounts are initialized on authenticated app use or the first settings request. The email cron also initializes eligible accounts if they have not opened the updated app. A Firestore transaction ensures concurrent requests settle on one assignment.
+
+The user's `profiles/{uid}` document records:
+
+- `emailDefaultEnabled`: the original randomly assigned boolean. This never changes when the checkbox is toggled.
+- `emailAssignedAt`: initial assignment time in milliseconds.
+- `emailEnabled`: the current checkbox setting; this controls actual email delivery.
+- `lastEmailedOn`: the last successful send date, used for the daily limit.
+
+No assignment-source field, experiment ID, or migration logic is needed before deployment. The old local `recommendationSettings` collection is not used. Regular profile saves only update dining preference fields, so they cannot overwrite email settings or a daily-send receipt.
+
+Compare outcomes by the **original assigned default**, not just current `emailEnabled`: people may opt in or out after assignment. Randomization is independent per account, so 50/50 probability does not guarantee equal counts in a small sample. The email footer links to profile controls without claiming the user explicitly opted in.
 
 ### Demo without an active room
 

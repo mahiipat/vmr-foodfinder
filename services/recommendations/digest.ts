@@ -58,7 +58,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
         <tr><td align="center" style="padding:12px 28px 36px"><a href="${appUrl}" style="display:inline-block;background:#566b48;color:#ffffff;padding:16px 26px;border-radius:28px;text-decoration:none;font:13px Arial,sans-serif">Plan your next meal</a></td></tr>
         <tr><td style="padding:24px 28px;border-top:1px solid #d8d0c2;font:11px/1.8 Arial,sans-serif;color:#777466">
           Confirm dietary needs and allergies with the restaurant.<br>
-          You opted in to restaurant ideas from FoodFinder. <a href="${profileUrl}" style="color:#566b48">Manage email preferences</a>.<br>Made for good company.
+          Receiving restaurant ideas from FoodFinder? <a href="${profileUrl}" style="color:#566b48">Manage email preferences or turn them off</a>.<br>Made for good company.
         </td></tr>
       </table>
     </td></tr></table>
