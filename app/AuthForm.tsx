@@ -31,7 +31,8 @@ export default function AuthForm({
         await logIn(email, password);
       }
 
-      router.push("/");
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next?.startsWith("/profile/save-restaurant?") ? next : "/");
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
