@@ -4,12 +4,15 @@ import { useRouter } from "next/navigation";
 import {
     submitVotes,
     closeExpiredVoting,
+    flagRestaurantForAllergy,
     subscribeRoomState,
     userErrorMessage,
     type RoomState,
 } from "../../../../backend/AppBackend";
 import { getMemberSession } from "../../../../lib/foodfinder";
 import { trackEvent, trackScreen } from "../../../../lib/analytics";
+import { allergenLabels } from "../../../../lib/dietary";
+import { AllergyInfo } from "../../../components/restaurantCard";
 
 export default function Voting({ roomId }: { roomId: string }) {
     const router = useRouter();
@@ -95,6 +98,24 @@ export default function Voting({ roomId }: { roomId: string }) {
         } finally { setSaving(false); }
     }
 
+    // Removes a restaurant from the vote for everyone. Nobody is told who flagged it.
+    async function flagForAllergy(id: string, name: string) {
+        if (!memberId || saving || closed) return;
+        if (!window.confirm(`Remove ${name} from the vote because it isn't safe for your allergy? Everyone's ballot will drop it, and nobody will see who removed it.`)) return;
+        setSaving(true);
+        setError("");
+        try {
+            const result = await flagRestaurantForAllergy(roomId, memberId, id);
+            setState(result.state);
+            setSelected((previous) => previous.filter((restaurantId) => restaurantId !== id));
+        } catch (error) {
+            setError(userErrorMessage(error, "Unable to remove this restaurant. Please try again."));
+        } finally { setSaving(false); }
+    }
+
+    const myAllergies = state?.preferences.find((preference) => preference.memberId === memberId)?.allergies ?? [];
+    const groupAllergies = state?.groupAllergies ?? [];
+    const groupDietaryNeeds = state?.groupDietaryNeeds ?? [];
     const eligible = [...(state?.options || [])].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
     if (!loaded) return <main className="min-h-screen bg-[#F0EADF] p-10">Loading...</main>;
@@ -131,7 +152,8 @@ export default function Voting({ roomId }: { roomId: string }) {
                         {eligible.length === 0 && <p className="py-10 text-center text-sm text-[#68665A]">No eligible restaurants. Return to nominations.</p>}
 
                         {eligible.map((restaurant, index) => (
-                            <button key={restaurant.id} onClick={() => toggleRestaurant(restaurant.id)} disabled={closed || saving} aria-pressed={selected.includes(restaurant.id)} className={`flex w-full items-center justify-between gap-5 border-b border-[#343329]/25 px-4 py-7 text-left transition ${selected.includes(restaurant.id) ? "bg-[#D9D9C5]/60" : "hover:bg-white/30"}`}>
+                            <div key={restaurant.id} className="border-b border-[#343329]/25">
+                            <button onClick={() => toggleRestaurant(restaurant.id)} disabled={closed || saving} aria-pressed={selected.includes(restaurant.id)} className={`flex w-full items-center justify-between gap-5 px-4 pt-7 pb-4 text-left transition ${selected.includes(restaurant.id) ? "bg-[#D9D9C5]/60" : "hover:bg-white/30"}`}>
                                 <div className="flex items-center gap-6">
                                     <span className="text-[10px] text-[#777466]">{String(index + 1).padStart(2, "0")}</span>
                                     <div>
@@ -144,6 +166,22 @@ export default function Voting({ roomId }: { roomId: string }) {
                                     {selected.includes(restaurant.id) && (ranked ? selected.indexOf(restaurant.id) + 1 : "✓")}
                                 </span>
                             </button>
+                            <div className="px-4 pb-6 pl-14">
+                                <AllergyInfo restaurant={restaurant} allergies={groupAllergies} needs={groupDietaryNeeds} />
+                                <div className="mt-3 flex flex-wrap items-center gap-4 text-[10px] uppercase tracking-[0.15em]">
+                                    {/^https?:\/\//i.test(restaurant.allergenUrl ?? "") && <a href={restaurant.allergenUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Allergy info</a>}
+                                    {/^https?:\/\//i.test(restaurant.menuUrl ?? "") && <a href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer" className="underline">Menu</a>}
+                                    {restaurant.phone && <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, "")}`} className="underline">Call</a>}
+                                    {myAllergies.length > 0 && (
+                                        <button type="button" onClick={() => void flagForAllergy(restaurant.id, restaurant.name)} disabled={closed || saving || eligible.length <= 1}
+                                            title={`Not safe for your ${myAllergies.map((allergen) => allergenLabels[allergen].toLowerCase()).join(", ")} allergy`}
+                                            className="text-[#9C5A49] underline disabled:opacity-40">
+                                            Not safe for my allergy
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                            </div>
                         ))}
                     </div>
 

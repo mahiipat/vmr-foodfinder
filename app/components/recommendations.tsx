@@ -1,16 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Restaurant } from "../../backend/AppBackend";
-import type { DietaryTag } from "../../lib/dietary";
+import type { Allergen, DietaryTag } from "../../lib/dietary";
 import type { Recommendation } from "../../lib/recommendations";
 import { recommendationRequest } from "../../lib/recommendationClient";
 import RestaurantCard from "./restaurantCard";
 
-export default function Recommendations({ roomId, constraintsKey, disabled, dietaryNeeds, onNominate }: {
+export default function Recommendations({ roomId, constraintsKey, disabled, dietaryNeeds, allergies = [], onNominate }: {
   roomId: string;
   constraintsKey: string;
   disabled: boolean;
   dietaryNeeds: DietaryTag[];
+  allergies?: Allergen[];
   onNominate: (restaurant: Restaurant) => Promise<boolean>;
 }) {
   const [items, setItems] = useState<Recommendation[]>([]);
@@ -61,7 +62,7 @@ export default function Recommendations({ roomId, constraintsKey, disabled, diet
       )}
       <div className="mt-6 grid gap-5 md:grid-cols-3">
         {!loading && items.map(({ restaurant }) => (
-          <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} footer={
+          <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} allergies={allergies} footer={
             <div className="mt-4">
               <button type="button" disabled={disabled} onClick={() => void nominate(restaurant)} className="mt-4 rounded-full bg-[#343329] px-5 py-3 text-xs text-white disabled:opacity-40">Nominate</button>
             </div>

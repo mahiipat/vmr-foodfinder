@@ -15,6 +15,7 @@ test("default profile includes every budget and independent empty collections", 
     distanceCapMiles: null,
     hostLocation: null,
     dietaryNeeds: [],
+    allergies: [],
   });
   const profile = defaultProfile("Sam");
   assert.equal(profile.displayName, "Sam");
@@ -50,7 +51,8 @@ test("profile validation rejects missing required, malformed, and unknown fields
     { ...defaultProfile(), distanceCapMiles: undefined }, { ...defaultProfile(), hostLocation: undefined }]) {
     assert.throws(() => validateProfile(input), isBadRequest);
   }
-  for (const field of Object.keys(defaultProfile()).filter((field) => field !== "dietaryNeeds")) {
+  // dietaryNeeds and allergies are optional so profiles saved before they existed still load
+  for (const field of Object.keys(defaultProfile()).filter((field) => field !== "dietaryNeeds" && field !== "allergies")) {
     const profile: Record<string, unknown> = { ...defaultProfile() };
     delete profile[field];
     assert.throws(() => validateProfile(profile), isBadRequest, field);
@@ -64,6 +66,16 @@ test("profile dietary needs support legacy profiles and validate saved selection
   assert.deepEqual(validateProfile({ ...defaultProfile(), dietaryNeeds: ["vegan", "halal", "vegan"] }).dietaryNeeds, ["vegan", "halal"]);
   for (const dietaryNeeds of ["vegan", ["unsupported"], [1]]) {
     assert.throws(() => validateProfile({ ...defaultProfile(), dietaryNeeds }), isBadRequest);
+  }
+});
+
+test("profile allergies support legacy profiles and validate saved selections", () => {
+  const legacy: Record<string, unknown> = { ...defaultProfile() };
+  delete legacy.allergies;
+  assert.deepEqual(validateProfile(legacy).allergies, []);
+  assert.deepEqual(validateProfile({ ...defaultProfile(), allergies: ["peanut", "sesame", "peanut"] }).allergies, ["peanut", "sesame"]);
+  for (const allergies of ["peanut", ["gluten"], [1]]) {
+    assert.throws(() => validateProfile({ ...defaultProfile(), allergies }), isBadRequest);
   }
 });
 

@@ -7,7 +7,7 @@ import { auth } from "../../backend/firebase";
 import { ALL_BUDGET_RANGES, budgetRangeLabels, userErrorMessage, type BudgetRange } from "../../backend/AppBackend";
 import { getAccountPreferences, saveAccountPreferences } from "../../lib/accountPreferences";
 import { trackScreen } from "../../lib/analytics";
-import { ALL_DIETARY_TAGS, dietaryLabels, type DietaryTag } from "../../lib/dietary";
+import { ALL_ALLERGENS, ALL_DIETARY_TAGS, allergenLabels, dietaryLabels, type Allergen, type DietaryTag } from "../../lib/dietary";
 import RecommendationEmail from "../components/recommendationEmail";
 
 export default function Profile() {
@@ -20,6 +20,7 @@ export default function Profile() {
   const [roomCode, setRoomCode] = useState("");
   const [budgets, setBudgets] = useState<BudgetRange[]>([...ALL_BUDGET_RANGES]);
   const [dietaryNeeds, setDietaryNeeds] = useState<DietaryTag[]>([]);
+  const [allergies, setAllergies] = useState<Allergen[]>([]);
   const [distanceEnabled, setDistanceEnabled] = useState(false);
   const [distance, setDistance] = useState("5");
   const [prefsBusy, setPrefsBusy] = useState(false);
@@ -37,6 +38,7 @@ export default function Profile() {
           setDistanceEnabled(prefs.distanceCapMiles !== null);
           setDistance(String(prefs.distanceCapMiles ?? 5));
           setDietaryNeeds(prefs.dietaryNeeds ?? []);
+          setAllergies(prefs.allergies ?? []);
         }).catch(() => setMessage("Unable to load saved preferences."));
       }
     });
@@ -66,7 +68,7 @@ export default function Profile() {
     try {
       const cap = Number(distance);
       if (distanceEnabled && (!Number.isFinite(cap) || cap <= 0)) throw new Error("Enter a valid distance in miles.");
-      await saveAccountPreferences(user.uid, { budgetRanges: budgets, distanceCapMiles: distanceEnabled ? cap : null, dietaryNeeds });
+      await saveAccountPreferences(user.uid, { budgetRanges: budgets, distanceCapMiles: distanceEnabled ? cap : null, dietaryNeeds, allergies });
       setMessage("Your default preferences have been saved.");
     } catch (error) {
       setMessage(userErrorMessage(error, "Unable to save preferences."));
@@ -173,6 +175,35 @@ export default function Profile() {
                             className="accent-[#566B48]"
                           />
                           {dietaryLabels[option]}
+                        </label>
+                      ))}
+                    </div>
+
+                  <h3 className="mt-8 font-serif text-3xl">
+                    Food allergies.
+                  </h3>
+                  <p className="mt-3 text-sm text-[#68665A]">
+                    Optional. Groups see which allergies to watch for, never who has them.
+                  </p>
+                    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                      {ALL_ALLERGENS.map((option) => (
+                        <label
+                          key={option}
+                          className="flex cursor-pointer items-center gap-3 border border-[#343329]/25 px-4 py-3 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={allergies.includes(option)}
+                            onChange={() =>
+                              setAllergies((prev) =>
+                                prev.includes(option)
+                                  ? prev.filter((value) => value !== option)
+                                  : [...prev, option]
+                              )
+                            }
+                            className="accent-[#566B48]"
+                          />
+                          {allergenLabels[option]}
                         </label>
                       ))}
                     </div>
