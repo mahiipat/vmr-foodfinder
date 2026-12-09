@@ -25,6 +25,7 @@ export type PlaceResult = {
     photoName: string | null;
     mapsUrl: string;
     website: string;
+    phone?: string;
 };
 
 const PRICE_LEVEL_LABELS: Record<string, string> = {
@@ -94,6 +95,7 @@ export function placeToRestaurant(place: PlaceResult, dietary: DietaryLookup): R
     if (place.photoName) restaurant.photoName = place.photoName;
     if (place.mapsUrl) restaurant.mapsUrl = place.mapsUrl;
     if (place.website) restaurant.website = place.website;
+    if (place.phone) restaurant.phone = place.phone;
     if (dietary.yelpUrl) restaurant.yelpUrl = dietary.yelpUrl;
     return restaurant;
 }

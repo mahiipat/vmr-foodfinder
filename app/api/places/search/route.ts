@@ -14,6 +14,8 @@ const FIELD_MASK = [
     "places.photos",
     "places.googleMapsUri",
     "places.websiteUri",
+    // same Google pricing tier as websiteUri, so the "Call" button costs nothing extra
+    "places.nationalPhoneNumber",
 ].join(",");
 
 const NEARBY_RADIUS_METERS = 5000; // about 3 miles for "closest to the group"
@@ -33,6 +35,7 @@ type GooglePlace = {
     photos?: { name: string }[];
     googleMapsUri?: string;
     websiteUri?: string;
+    nationalPhoneNumber?: string;
 };
 
 // Empty query: restaurants closest to the group. Typed query: search by name, biased toward the group.
@@ -104,6 +107,7 @@ export async function POST(request: Request) {
             photoName: p.photos?.[0]?.name ?? null,
             mapsUrl: p.googleMapsUri ?? "",
             website: p.websiteUri ?? "",
+            phone: p.nationalPhoneNumber ?? "",
         };
     });
 

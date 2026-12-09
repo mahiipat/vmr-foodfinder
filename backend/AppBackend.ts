@@ -2,7 +2,7 @@ import { createUserWithEmailAndPassword, EmailAuthProvider, linkWithCredential, 
 import { addDoc, collection, doc, getDoc, onSnapshot, runTransaction, setDoc, Timestamp } from "firebase/firestore";
 import { APP_VERSION, STUDY_ENVIRONMENT, STUDY_RUN_ID, auth, db, ensureUser, runAccountAction, trackEvent } from "./firebase";
 // type-only so the test fixture (which only allows Firebase imports at runtime) still loads this file
-import type { DietaryTag } from "../lib/dietary";
+import type { Allergen, DietaryTag } from "../lib/dietary";
 
 export type BudgetRange = "UNDER_10" | "TEN_TO_THIRTY" | "THIRTY_TO_SIXTY" | "SIXTY_PLUS";
 export const ALL_BUDGET_RANGES: BudgetRange[] = ["UNDER_10", "TEN_TO_THIRTY", "THIRTY_TO_SIXTY", "SIXTY_PLUS"];
@@ -22,16 +22,21 @@ export type Restaurant = {
   photoAttributions?: Array<{ displayName: string; uri?: string }>;
   // Yelp dietary info: dietaryChecked is false when the restaurant wasn't found on Yelp
   dietaryTags?: DietaryTag[]; dietaryChecked?: boolean; yelpUrl?: string;
+  // Allergy help: phone from Google; links the restaurant itself labels "Menu" / "Allergy info";
+  // and, for chains, the HealthyFastFood chain whose official allergen chart the cards show.
+  phone?: string; menuUrl?: string; allergenUrl?: string; chainSlug?: string; chainName?: string;
 };
 export type PreferenceInput = {
   budgetRanges?: BudgetRange[]; favorites?: string[]; restaurants?: Restaurant[]; readyToVote?: boolean;
   distanceCapMiles?: number | null; hostLocation?: HostLocation | null; dietaryNeeds?: DietaryTag[];
+  allergies?: Allergen[];
 };
 export type Preference = {
   memberId: string; budgetRanges: BudgetRange[]; favorites: string[];
   readyToVote: boolean; distanceCapMiles: number | null; hostLocation: HostLocation | null;
   // optional so rooms created before dietary needs existed still load
   dietaryNeeds?: DietaryTag[];
+  allergies?: Allergen[];
 };
 export type GroupData = {
   version: 2; groupName: string; location: string; createdAt: number;
@@ -43,6 +48,8 @@ export type GroupData = {
   timeoutSeconds?: number;
   votingDeadlineMs?: number | null;
   timedOutRounds?: number;
+  // restaurants a member flagged "not safe for my allergy"; stored without who flagged them
+  allergyVetoes?: string[];
   round: number; members: Record<string, { name: string }>;
   preferences: Record<string, Preference>; restaurants: Record<string, Restaurant>;
   candidateIds: string[]; votes: Record<string, string[]>; initialVotes: Record<string, string[]>;
@@ -66,6 +73,8 @@ export type RoomState = {
   distanceFilteringAvailable: boolean;
   // every dietary need anyone in the group selected (preferences above only include your own)
   groupDietaryNeeds: DietaryTag[];
+  // every allergy anyone in the group selected, without names
+  groupAllergies: Allergen[];
   phase: GroupData["phase"]; round: number; tieStrategy: TieStrategy;
   isHost: boolean;
   votingMethod: VotingMethod;
@@ -126,6 +135,20 @@ const DIETARY_TAGS: DietaryTag[] = ["vegetarian", "vegan", "gluten_free", "halal
 export function dietaryNeeds(value: unknown): DietaryTag[] {
   if (!Array.isArray(value) || value.some((item) => !DIETARY_TAGS.includes(item))) throw new RoomError("Select valid dietary needs.");
   return [...new Set(value)] as DietaryTag[];
+}
+const ALLERGENS: Allergen[] = ["peanut", "tree_nut", "milk", "egg", "wheat", "soy", "fish", "shellfish", "sesame"];
+export function allergies(value: unknown): Allergen[] {
+  if (!Array.isArray(value) || value.some((item) => !ALLERGENS.includes(item))) throw new RoomError("Select valid allergies.");
+  return [...new Set(value)] as Allergen[];
+}
+export function groupAllergies(group: GroupData): Allergen[] {
+  const found = new Set(Object.values(group.preferences).flatMap((p) => p.allergies ?? []));
+  return ALLERGENS.filter((allergen) => found.has(allergen));
+}
+// Candidates still in the running: anything flagged for an allergy can't receive votes or win.
+export function activeCandidates(group: GroupData): string[] {
+  const vetoed = new Set(group.allergyVetoes ?? []);
+  return group.candidateIds.filter((id) => !vetoed.has(id));
 }
 export function groupDietaryNeeds(group: GroupData): DietaryTag[] {
   const needs = new Set(Object.values(group.preferences).flatMap((p) => p.dietaryNeeds ?? []));
@@ -200,7 +223,7 @@ export function joinMember(group: GroupData, uid: string, name: string, defaults
   group.preferences[uid] = { memberId: uid, budgetRanges: defaults.budgetRanges ?? [...ALL_BUDGET_RANGES],
     favorites: defaults.favorites ?? [], readyToVote: false,
     distanceCapMiles: defaults.distanceCapMiles ?? null, hostLocation: defaults.hostLocation ?? null,
-    dietaryNeeds: defaults.dietaryNeeds ?? [] };
+    dietaryNeeds: defaults.dietaryNeeds ?? [], allergies: defaults.allergies ?? [] };
   resetReady(group);
 }
 export function resetReady(group: GroupData) {
@@ -214,7 +237,8 @@ export function updatePreferences(group: GroupData, uid: string, input: Preferen
   if (input.distanceCapMiles !== undefined) preference.distanceCapMiles = distanceCap(input.distanceCapMiles);
   if (input.hostLocation !== undefined) preference.hostLocation = input.hostLocation;
   if (input.dietaryNeeds !== undefined) preference.dietaryNeeds = dietaryNeeds(input.dietaryNeeds);
-  if (input.budgetRanges !== undefined || input.favorites !== undefined || input.distanceCapMiles !== undefined || input.hostLocation !== undefined || input.dietaryNeeds !== undefined) {
+  if (input.allergies !== undefined) preference.allergies = allergies(input.allergies);
+  if (input.budgetRanges !== undefined || input.favorites !== undefined || input.distanceCapMiles !== undefined || input.hostLocation !== undefined || input.dietaryNeeds !== undefined || input.allergies !== undefined) {
     resetReady(group);
     group.reaskReason = null;
   }
@@ -293,7 +317,7 @@ export function castVote(
     ids.some(
       (id) =>
         typeof id !== "string" ||
-        !group.candidateIds.includes(id)
+        !activeCandidates(group).includes(id)
     )
   ) {
     throw new RoomError("Select eligible restaurants.");
@@ -343,10 +367,11 @@ function startDeadline(group: GroupData) {
   }
 }
 function tiedLeaders(group: GroupData): string[] {
-  if (group.candidateIds.length === 0) return [];
+  const candidates = activeCandidates(group);
+  if (candidates.length === 0) return [];
   const tally = tallyVotes(group);
   const max = Math.max(...Object.values(tally));
-  return group.candidateIds.filter(
+  return candidates.filter(
     (id) => tally[id] === max
   );
 }
@@ -521,16 +546,18 @@ export function expireRound(
 }
 
 export function tallyVotes(group: GroupData): Record<string, number> {
+  // allergy-flagged restaurants are left out, so votes already cast for them simply don't count
+  const candidates = activeCandidates(group);
   const tally: Record<string, number> = Object.fromEntries(
-    group.candidateIds.map((id) => [id, 0])
+    candidates.map((id) => [id, 0])
   );
   if (group.votingMethod === "ranked" && group.round === 0) {
-    const active = new Set(group.candidateIds);
+    const active = new Set(candidates);
     const ballots = Object.keys(group.members).map(
       (uid) => group.votes[uid] ?? []
     );
     while (active.size > 0) {
-      for (const id of group.candidateIds) {
+      for (const id of candidates) {
         tally[id] = 0;
       }
       for (const ballot of ballots) {
@@ -571,11 +598,27 @@ export function recordFeedback(group: GroupData, uid: string, happy: unknown) {
   if (typeof happy !== "boolean") throw new RoomError("Feedback must be yes or no.");
   group.feedback[uid] = { happy, restaurantId: group.winnerId, updatedAt: Date.now() };
 }
+// A member with an allergy marks a revealed restaurant as not safe for them. It's removed from the
+// vote for everyone, and nobody is told who flagged it. Voting rounds only, because other members'
+// nominations stay hidden until voting starts.
+export function flagAllergyConflict(group: GroupData, uid: string, restaurantId: unknown): RoomEvent[] {
+  const preference = requireMember(group, uid);
+  if (!(preference.allergies?.length)) throw new RoomError("Add your allergies first.");
+  // not during a host-controlled tie: only the host may change the room then (see firestore.rules)
+  if (!["voting", "runoff"].includes(group.phase)) throw new RoomError("Restaurants can be flagged while voting is open.", 409);
+  if (typeof restaurantId !== "string" || !group.candidateIds.includes(restaurantId)) throw new RoomError("Choose a restaurant on the ballot.");
+  const vetoes = group.allergyVetoes ?? [];
+  if (vetoes.includes(restaurantId)) return [];
+  const remaining = activeCandidates(group).filter((id) => id !== restaurantId);
+  if (remaining.length === 0) throw new RoomError("Every option would be removed. Talk to your group about adding a new place.", 409);
+  group.allergyVetoes = [...vetoes, restaurantId];
+  return [{ name: "allergy_veto", parameters: { remaining_count: remaining.length } }];
+}
 export function roomView(group: GroupData, roomId: string, uid: string): RoomState {
   const member = Object.hasOwn(group.members, uid);
   const mine = member ? group.preferences[uid] : undefined;
   const revealed = member && group.phase !== "nominations";
-  const source = revealed ? group.candidateIds.map((id) => group.restaurants[id]) :
+  const source = revealed ? activeCandidates(group).map((id) => group.restaurants[id]) :
     member ? Object.values(group.restaurants).filter((r) => mine?.favorites.some((name) => restaurantNameKey(name) === restaurantNameKey(r.name))) : [];
   const tally = tallyVotes(group);
   const options = source.map((r) => ({ ...r,
@@ -597,6 +640,7 @@ export function roomView(group: GroupData, roomId: string, uid: string): RoomSta
     distanceCapMiles: mine?.distanceCapMiles ?? null, hostLocation: mine?.hostLocation ?? null,
     distanceFilteringAvailable: false,
     groupDietaryNeeds: member ? groupDietaryNeeds(group) : [],
+    groupAllergies: member ? groupAllergies(group) : [],
     phase: group.phase, round: group.round, tieStrategy: group.tieStrategy,
     isHost: member && group.hostId === uid,
     votingMethod: group.votingMethod ?? "standard",
@@ -617,6 +661,7 @@ export type Profile = {
   distanceCapMiles: number | null;
   hostLocation: HostLocation | null;
   dietaryNeeds: DietaryTag[];
+  allergies?: Allergen[];
   emailDefaultEnabled?: boolean;
   emailEnabled?: boolean;
   emailAssignedAt?: number;
@@ -635,6 +680,7 @@ export function defaultProfile(displayName = ""): Profile {
     distanceCapMiles: null,
     hostLocation: null,
     dietaryNeeds: [],
+    allergies: [],
   };
 }
 
@@ -644,7 +690,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function validateProfile(input: unknown): Profile {
   if (!isRecord(input) || Object.keys(input).some((key) => ![
-    "displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds",
+    "displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds", "allergies",
     "emailDefaultEnabled", "emailEnabled", "emailAssignedAt", "lastEmailedOn",
   ].includes(key))) {
     throw new RoomError("Invalid profile fields.");
@@ -704,6 +750,7 @@ export function validateProfile(input: unknown): Profile {
     distanceCapMiles: input.distanceCapMiles,
     hostLocation,
     dietaryNeeds: dietaryNeeds(input.dietaryNeeds ?? []),
+    allergies: allergies(input.allergies ?? []),
     ...(hasEmailSettings ? { emailDefaultEnabled: input.emailDefaultEnabled as boolean,
       emailEnabled: input.emailEnabled as boolean, emailAssignedAt: input.emailAssignedAt as number } : {}),
     ...(typeof input.lastEmailedOn === "string" ? { lastEmailedOn: input.lastEmailedOn } : {}),
@@ -774,6 +821,7 @@ export async function signUp(email: string, password: string, name: string) {
       distanceCapMiles: null,
       hostLocation: null,
       dietaryNeeds: [],
+      allergies: [],
     });
     return credential;
   });
@@ -811,9 +859,10 @@ function prepareNominations(group: GroupData, favorites: string[], selectedResta
   const selectedByName = new Map(selectedRestaurants.map((restaurant) => [restaurantNameKey(restaurant.name), restaurant]));
   return names(favorites).map((name) => {
     const nameKey = restaurantNameKey(name);
-    const restaurant = selectedByName.get(nameKey) ??
-      Object.values(group.restaurants).find((item) => restaurantNameKey(item.name) === nameKey) ??
-      createNomination(name);
+    const existing = Object.values(group.restaurants).find((item) => restaurantNameKey(item.name) === nameKey);
+    const selected = selectedByName.get(nameKey);
+    // a second nomination of the same place keeps details the first one found (allergy links, chain)
+    const restaurant = selected ? { ...existing, ...selected } : existing ?? createNomination(name);
     for (const [id, existing] of Object.entries(group.restaurants)) {
       if (restaurantNameKey(existing.name) === nameKey && id !== restaurant.id) {
         delete group.restaurants[id];
@@ -837,6 +886,9 @@ function changePreferences(group: GroupData, uid: string, input: PreferenceInput
 
   if (!sameSelection(previous.dietaryNeeds ?? [], next.dietaryNeeds ?? [])) {
     events.push({ name: "dietary_needs_updated", parameters: { need_count: next.dietaryNeeds?.length ?? 0 } });
+  }
+  if (!sameSelection(previous.allergies ?? [], next.allergies ?? [])) {
+    events.push({ name: "allergies_updated", parameters: { allergy_count: next.allergies?.length ?? 0 } });
   }
   const beforeNames = previous.favorites.map(restaurantNameKey);
   const afterNames = next.favorites.map(restaurantNameKey);
@@ -1049,6 +1101,9 @@ export function removeNomination(roomId: string, memberId: string, name: string)
     favorites: group.preferences[uid].favorites.filter((favorite) => restaurantNameKey(favorite) !== restaurantNameKey(name)),
   }));
 }
+export function flagRestaurantForAllergy(roomId: string, memberId: string, restaurantId: string) {
+  return changeRoom(roomId, memberId, (group, uid) => flagAllergyConflict(group, uid, restaurantId));
+}
 export function submitResultFeedback(roomId: string, memberId: string, happy: boolean) {
   return changeRoom(roomId, memberId, (group, uid) => {
     const previous = group.feedback[uid];
@@ -1096,9 +1151,10 @@ export async function saveProfile(input: Profile): Promise<Profile> {
   const user = await accountUser();
   const profile = validateProfile(input);
   // Only the backend updates email settings; saving dining preferences must not overwrite them.
-  const fields = ["displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds"];
+  const fields = ["displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds", "allergies"];
   const preferences = { displayName: profile.displayName, favorites: profile.favorites, budgetRanges: profile.budgetRanges,
-    distanceCapMiles: profile.distanceCapMiles, hostLocation: profile.hostLocation, dietaryNeeds: profile.dietaryNeeds };
+    distanceCapMiles: profile.distanceCapMiles, hostLocation: profile.hostLocation, dietaryNeeds: profile.dietaryNeeds,
+    allergies: profile.allergies ?? [] };
   await setDoc(doc(db, "profiles", user.uid), preferences, { mergeFields: fields });
   return getProfile();
 }

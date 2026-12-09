@@ -18,6 +18,29 @@ export function isDietaryTag(value: unknown): value is DietaryTag {
     return typeof value === "string" && (ALL_DIETARY_TAGS as string[]).includes(value);
 }
 
+// The nine major US food allergens (FDA). Allergies are kept separate from dietary needs because
+// they're a safety issue: FoodFinder can show official chain allergen charts and warnings, but it
+// never calls a restaurant or dish "safe", since charts don't cover cross-contact in the kitchen.
+export type Allergen = "peanut" | "tree_nut" | "milk" | "egg" | "wheat" | "soy" | "fish" | "shellfish" | "sesame";
+
+export const ALL_ALLERGENS: Allergen[] = ["peanut", "tree_nut", "milk", "egg", "wheat", "soy", "fish", "shellfish", "sesame"];
+
+export const allergenLabels: Record<Allergen, string> = {
+    peanut: "Peanuts",
+    tree_nut: "Tree nuts",
+    milk: "Dairy",
+    egg: "Eggs",
+    wheat: "Wheat",
+    soy: "Soy",
+    fish: "Fish",
+    shellfish: "Shellfish",
+    sesame: "Sesame",
+};
+
+export function isAllergen(value: unknown): value is Allergen {
+    return typeof value === "string" && (ALL_ALLERGENS as string[]).includes(value);
+}
+
 export type DietaryLookup = {
     // true when we found this restaurant on Yelp; false means we have no dietary data at all
     checked: boolean;
