@@ -114,8 +114,10 @@ test("chain charts keep true/false allergen answers and treat anything missing a
     attribution: "Nutrition data: HealthyFastFood",
     items: [
       { name: "Hash Browns", category: "Breakfast", status: "active", vegetarian: false, vegan: false,
+        ingredients: "Potatoes, Vegetable Oil, Salt, Natural Beef Flavor [Wheat and Milk Derivatives], Dextrose",
         allergens: { milk: true, wheat: true, peanuts: false, eggs: false, sesame: null, gluten: true } },
-      { name: "Apple Slices", status: "active", allergens: { milk: false, peanuts: false, wheat: false, gluten: false }, vegan: true },
+      { name: "Apple Slices", status: "active", ingredients: "Apples, Calcium Ascorbate",
+        allergens: { milk: false, peanuts: false, wheat: false, gluten: false }, vegan: true },
       { name: "Mystery Item", status: "active", allergens: {}, vegetarian: null, vegan: null },
       { name: "Old Item", status: "discontinued", allergens: { milk: true } },
     ],
@@ -126,7 +128,38 @@ test("chain charts keep true/false allergen answers and treat anything missing a
   assert.deepEqual(menu.items[0].allergens, { milk: true, wheat: true, peanut: false, egg: false });
   assert.equal(Object.hasOwn(menu.items[0].allergens, "sesame"), false, "null in the chart means unknown, not 'free of'");
   assert.equal(menu.items[1].gluten, false);
+  // vegetarian/vegan flags from the chart are not trusted, so they aren't kept at all
+  assert.equal(Object.hasOwn(menu.items[1], "vegan"), false);
   assert.equal(toChainMenu({ items: [] }), null);
+});
+
+test("a chart's 'doesn't contain' only counts when the item's ingredient list agrees", () => {
+  const chart = (items: unknown[]) => toChainMenu({ restaurant: { name: "Subway", slug: "subway" }, items })!.items;
+  const free = { milk: false, eggs: false, peanuts: false, soy: false, wheat: false, gluten: false };
+  const items = chart([
+    // real chart mistakes found in HealthyFastFood's data
+    { name: "Italian Herbs & Cheese Bread", ingredients: "Enriched flour, Monterey Jack cheese blend [(Monterey Jack cheese (pasteurized milk))]",
+      allergens: { ...free, wheat: true, gluten: true } },
+    { name: "Garden Herb Ranch Sauce", ingredients: "Soybean oil, buttermilk, water, sour cream, egg yolk", allergens: free },
+    // refined peanut oil is exempt from US allergen labels, but we still won't call it peanut-free
+    { name: "Chicken Sandwich", ingredients: "Chicken, seasoning, milk wash, fully refined peanut oil", allergens: { ...free, milk: true } },
+    // no ingredient list: the chart's "false" can't be checked, so it becomes unknown
+    { name: "Chocolate Chip Cookie", allergens: free },
+    { name: "Side Salad", ingredients: "Romaine, carrots, tomatoes", allergens: free },
+  ]);
+  const find = (name: string) => items.find((item) => item.name.startsWith(name));
+  const [cheeseBread, ranch, chicken, cookie, salad] = ["Italian", "Garden", "Chicken", "Chocolate", "Side"].map(find);
+  assert.ok(cheeseBread && ranch && chicken && salad);
+  assert.equal(Object.hasOwn(cheeseBread.allergens, "milk"), false, "cheese in the ingredients overrules the chart");
+  assert.equal(cheeseBread.allergens.wheat, true);
+  assert.equal(Object.hasOwn(ranch.allergens, "milk"), false);
+  assert.equal(Object.hasOwn(ranch.allergens, "soy"), false);
+  assert.equal(Object.hasOwn(ranch.allergens, "egg"), false);
+  assert.equal(Object.hasOwn(chicken.allergens, "peanut"), false);
+  assert.equal(chicken.allergens.milk, true);
+  assert.equal(cookie, undefined, "an item with only unconfirmable answers has no usable data");
+  assert.deepEqual(salad.allergens, { milk: false, egg: false, peanut: false, soy: false, wheat: false });
+  assert.equal(salad.gluten, false);
 });
 
 test("site links only come from links the restaurant itself labeled", () => {

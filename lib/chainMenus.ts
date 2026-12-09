@@ -8,15 +8,15 @@ const API = "https://healthyfastfood.org/api/v1";
 const CACHE_MS = 24 * 60 * 60 * 1000;
 
 // One menu item, reduced to what the cards need. For each allergen:
-// true = the chain's chart says it contains it, false = the chart says it doesn't,
-// missing = the chart doesn't say (treat as unknown, never as safe).
+// true = the chain's chart says it contains it, false = the chart says it doesn't AND the item's
+// ingredient list agrees, missing = unknown (treat as unknown, never as safe).
+// Vegetarian/vegan flags are deliberately not kept: HealthyFastFood's are mostly empty and sometimes
+// wrong (every Subway item, Veggie Delite included, is marked not vegetarian).
 export type ChainMenuItem = {
     name: string;
     category: string;
     allergens: Partial<Record<Allergen, boolean>>;
     gluten: boolean | null;
-    vegetarian: boolean | null;
-    vegan: boolean | null;
 };
 
 export type ChainMenu = {
@@ -25,7 +25,7 @@ export type ChainMenu = {
     pageUrl: string;
     verifiedAt: string;
     attribution: string;
-    // only items whose chart lists at least one allergen or diet flag
+    // only items whose chart lists at least one allergen
     items: ChainMenuItem[];
     totalItems: number;
 };
@@ -82,8 +82,31 @@ export async function loadChains(apiKey: string | undefined): Promise<ChainEntry
 type RawItem = {
     name?: string; category?: string; status?: string;
     allergens?: Record<string, boolean | null> | null;
-    vegetarian?: boolean | null; vegan?: boolean | null;
+    ingredients?: string | string[] | null;
 };
+
+// Words in an ingredient list that mean an allergen may be present. Used only to DOUBT a chart's
+// "doesn't contain" answer, never to clear one, so it errs wide: "peanut butter" doubts dairy too,
+// and refined soybean/peanut oil (exempt from US allergen labels) doubts soy/peanut on purpose.
+const INGREDIENT_WORDS: Record<Allergen | "gluten", RegExp> = {
+    milk: /milk|cheese|cheddar|parmesan|mozzarella|whey|butter|cream|casein|lactose|yogurt|ghee|curd/,
+    egg: /\beggs?\b|albumin|mayonnaise|meringue/,
+    wheat: /wheat|semolina|durum|spelt|farina|couscous|seitan|enriched flour|bleached flour/,
+    soy: /\bsoy|edamame|tofu|miso\b/,
+    peanut: /peanut|groundnut|arachis/,
+    tree_nut: /almond|walnut|pecan|cashew|pistachio|hazelnut|macadamia|brazil nut|pine nut|coconut|praline|marzipan|\bnuts?\b/,
+    fish: /\bfish|anchov|tuna|salmon|\bcod\b|tilapia|pollock|worcestershire/,
+    shellfish: /shellfish|shrimp|crab|lobster|prawn|crawfish|crayfish|scallop|\bclams?\b|oyster|mussel/,
+    sesame: /sesame|tahini|benne/,
+    gluten: /gluten|wheat|barley|\brye\b|malt|semolina|durum|spelt|farina|couscous|seitan|enriched flour|bleached flour/,
+};
+
+// A chart "false" is only kept when the item's ingredient list exists and doesn't mention it.
+// The charts have real mistakes (Subway's Italian Herbs & Cheese bread is charted milk-free), and
+// without an ingredient list there is nothing to check the answer against.
+function confirmedFree(key: Allergen | "gluten", ingredients: string): boolean {
+    return ingredients !== "" && !INGREDIENT_WORDS[key].test(ingredients);
+}
 
 export function toChainMenu(data: unknown): ChainMenu | null {
     if (!data || typeof data !== "object") return null;
@@ -92,16 +115,18 @@ export function toChainMenu(data: unknown): ChainMenu | null {
     const items: ChainMenuItem[] = [];
     for (const item of raw.items) {
         if (typeof item.name !== "string" || (item.status && item.status !== "active")) continue;
+        const ingredients = (Array.isArray(item.ingredients) ? item.ingredients.join(", ") : item.ingredients ?? "").toLowerCase();
         const allergens: Partial<Record<Allergen, boolean>> = {};
         for (const [key, value] of Object.entries(item.allergens ?? {})) {
             const ours = ALLERGEN_KEYS[key];
-            if (ours && typeof value === "boolean") allergens[ours] = value;
+            if (!ours || typeof value !== "boolean") continue;
+            if (value || confirmedFree(ours, ingredients)) allergens[ours] = value;
         }
-        const gluten = typeof item.allergens?.gluten === "boolean" ? item.allergens.gluten : null;
-        const vegetarian = typeof item.vegetarian === "boolean" ? item.vegetarian : null;
-        const vegan = typeof item.vegan === "boolean" ? item.vegan : null;
-        if (Object.keys(allergens).length === 0 && vegetarian === null && vegan === null) continue;
-        items.push({ name: item.name, category: item.category ?? "", allergens, gluten, vegetarian, vegan });
+        const chartGluten = item.allergens?.gluten;
+        const gluten = chartGluten === true ? true
+            : chartGluten === false && confirmedFree("gluten", ingredients) ? false : null;
+        if (Object.keys(allergens).length === 0) continue;
+        items.push({ name: item.name, category: item.category ?? "", allergens, gluten });
     }
     return {
         chainName: raw.restaurant.name,

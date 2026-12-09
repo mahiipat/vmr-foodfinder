@@ -44,7 +44,8 @@ export default function RestaurantCard({ restaurant, size = "small", dietaryNeed
                 </p>
                 {restaurant.address && <p className="mt-2 text-xs text-[#777466]">{restaurant.address}</p>}
 
-                <DietaryInfo restaurant={restaurant} needs={dietaryNeeds} />
+                {/* chains answer dietary needs from their chart below, so skip Yelp's restaurant-level tags */}
+                {!restaurant.chainSlug && <DietaryInfo restaurant={restaurant} needs={dietaryNeeds} />}
                 <AllergyInfo restaurant={restaurant} allergies={allergies} needs={dietaryNeeds} />
 
                 <div className="mt-4 flex flex-wrap gap-4 text-[10px] uppercase tracking-[0.18em]">
@@ -190,26 +191,31 @@ function ChainAllergyInfo({ slug, chainName, allergies, needs }: { slug: string;
     }, [slug]);
 
     if (menu === undefined) return <p className="mt-4 text-xs text-[#777466]">Loading {possessive(chainName)} allergen chart...</p>;
+    // the chart only answers gluten-free; vegetarian, vegan, halal and kosher have to come from the menu or staff
+    const untracked = needs.filter((need) => need !== "gluten_free");
+    const untrackedText = untracked.map((need) => dietaryLabels[need]).join(", ");
+
     if (menu === null) {
-        return allergies.length ? (
-            <p className="mt-4 text-xs text-[#9C5A49]">Couldn&apos;t load {possessive(chainName)} allergen chart. Ask staff about {joinLabels(allergies)}.</p>
-        ) : null;
+        if (allergies.length === 0 && needs.length === 0) return null;
+        return (
+            <p className="mt-4 text-xs text-[#9C5A49]">
+                Couldn&apos;t load {possessive(chainName)} allergen chart.
+                {allergies.length > 0 && ` Ask staff about ${joinLabels(allergies)}.`}
+                {needs.length > 0 && ` Check their menu for ${needs.map((need) => dietaryLabels[need]).join(", ")} options.`}
+            </p>
+        );
     }
 
     const verified = menu.verifiedAt ? new Date(menu.verifiedAt).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "";
-    // "free of" only when the chart explicitly says false for every allergy in the group; missing = unknown
+    // "free of" only when the chart says false for every allergy in the group and the item's ingredient
+    // list agrees (toChainMenu drops any "false" it can't confirm); missing = unknown
     const freeOfAll = menu.items.filter((item) => allergies.every((allergen) => item.allergens[allergen] === false));
     const contains = allergies.map((allergen) => ({ allergen, items: menu.items.filter((item) => item.allergens[allergen] === true) }))
         .filter((entry) => entry.items.length > 0);
-    const dietMatches = needs.flatMap((need) => {
-        const items = menu.items.filter((item) =>
-            need === "vegan" ? item.vegan === true
-                : need === "vegetarian" ? item.vegetarian === true || item.vegan === true
-                    : need === "gluten_free" ? item.gluten === false && item.allergens.wheat === false
-                        : false);
-        return need === "halal" || need === "kosher" ? [] : [{ need, items }];
-    });
-    if (allergies.length === 0 && dietMatches.length === 0) {
+    const dietMatches = needs.includes("gluten_free")
+        ? [{ need: "gluten_free" as const, items: menu.items.filter((item) => item.gluten === false && item.allergens.wheat === false) }]
+        : [];
+    if (allergies.length === 0 && needs.length === 0) {
         return (
             <p className="mt-4 text-xs text-[#566B48]">
                 Official allergen chart available ({menu.items.length} items).{" "}
@@ -233,11 +239,15 @@ function ChainAllergyInfo({ slug, chainName, allergies, needs }: { slug: string;
             ))}
             {dietMatches.map(({ need, items }) => (
                 <p key={need}>
-                    {dietaryLabels[need]}: {items.length ? listNames(items) : "none listed on the chart"}.
+                    {dietaryLabels[need]}: {items.length ? listNames(items) : "no items confirmed on the chart"}.
                 </p>
             ))}
+            {untracked.length > 0 && (
+                <p>{untrackedText}: this chart doesn&apos;t track {untracked.length === 1 ? "it" : "these"}. Check their menu or ask staff.</p>
+            )}
             <p className="mt-1 text-[#777466]">
-                Only {menu.items.length} of {menu.totalItems} menu items have chart data. Cross-contact is possible; confirm with staff.{" "}
+                Only {menu.items.length} of {menu.totalItems} menu items have chart data, and &quot;no&quot; is only shown when the
+                item&apos;s ingredient list agrees. Cross-contact is possible; confirm with staff.{" "}
                 <a href={menu.pageUrl} target="_blank" rel="noopener noreferrer" className="underline">Data: HealthyFastFood</a>
             </p>
         </div>
