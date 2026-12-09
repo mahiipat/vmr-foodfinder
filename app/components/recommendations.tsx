@@ -48,6 +48,8 @@ export default function Recommendations({ roomId, constraintsKey, disabled, diet
     } catch (error) { setError(error instanceof Error ? error.message : "Unable to check this recommendation."); }
   }
 
+  if (items.length === 0 && !error) return null;
+
   return (
     <section className="relative z-10 mx-auto mt-16 max-w-5xl px-8" aria-label="Restaurant recommendations">
       <div className="flex items-center justify-between gap-4 border-t border-[#343329]/30 pt-8">
@@ -57,9 +59,7 @@ export default function Recommendations({ roomId, constraintsKey, disabled, diet
         </button>
       </div>
       <p className="mt-3 text-sm text-[#68665A]">Restaurant ideas for this group. You decide what to nominate.</p>
-      {loading ? <p role="status" className="mt-4 text-sm text-[#777466]">Finding restaurants for your group...</p> : error ? <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p> : items.length === 0 && (
-        <p role="status" className="mt-4 text-sm text-[#777466]">No restaurants match the current preferences. Try broader limits, or search and nominate below.</p>
-      )}
+      {loading ? <p role="status" className="mt-4 text-sm text-[#777466]">Finding restaurants for your group...</p> : error ? <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p> : null}
       <div className="mt-6 grid gap-5 md:grid-cols-3">
         {!loading && items.map(({ restaurant }) => (
           <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} allergies={allergies} footer={

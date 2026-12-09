@@ -17,6 +17,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
   const appUrl = escapeHtml(new URL("/", backendUrl).href);
   const profileUrl = escapeHtml(new URL("/profile", backendUrl).href);
   const cards = recommendations.map(({ restaurant }, index) => {
+    const saveUrl = escapeHtml(new URL(`/profile/save-restaurant?${new URLSearchParams({ name: restaurant.name })}`, backendUrl).href);
     const photo = photos.find((photo) => photo.index === index);
     const link = safeLink(restaurant.mapsUrl) ?? safeLink(restaurant.yelpUrl);
     const details = [restaurant.cuisine, restaurant.priceLabel !== "Price unavailable" ? restaurant.priceLabel : ""].filter(Boolean).join(" / ");
@@ -38,6 +39,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
           ${rating ? `<p style="margin:0 0 10px;font:13px Arial,sans-serif;color:#68665a">${escapeHtml(rating)}</p>` : ""}
           ${restaurant.address ? `<p style="margin:0 0 20px;font:13px/1.6 Arial,sans-serif;color:#68665a">${escapeHtml(restaurant.address)}</p>` : ""}
           ${link ? `<a href="${link}" style="display:inline-block;background:#343329;border-radius:24px;padding:13px 22px;font:12px Arial,sans-serif;color:#ffffff;text-decoration:none">View restaurant &rarr;</a>` : ""}
+          <p style="margin:18px 0 0"><a href="${saveUrl}" style="font:13px Arial,sans-serif;color:#566b48;text-decoration:underline">Save as preferred</a></p>
           <p style="margin:16px 0 0;font:10px/1.6 Arial,sans-serif;color:#777466">${provider}${credits ? ` / Photo: ${credits}` : ""}</p>
         </td></tr>
       </table>
@@ -64,7 +66,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
     </td></tr></table>
   </body></html>`;
   const text = ["Your next great meal.", "", ...recommendations.map(({ restaurant }) =>
-    `${restaurant.name}\n${restaurant.cuisine} / ${restaurant.priceLabel}\n${restaurant.address ?? ""}\n`),
+    `${restaurant.name}\n${restaurant.cuisine} / ${restaurant.priceLabel}\n${restaurant.address ?? ""}\nSave as preferred: ${new URL(`/profile/save-restaurant?${new URLSearchParams({ name: restaurant.name })}`, backendUrl)}\n`),
   "Confirm dietary needs and allergies with the restaurant.", `Plan your next meal: ${new URL("/", backendUrl)}`,
   `Turn them off in your profile: ${new URL("/profile", backendUrl)}`].join("\n");
   return { subject: "Your next great meal | FoodFinder", text, html, attachments: photos.map((photo) => ({
