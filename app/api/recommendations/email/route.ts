@@ -2,9 +2,11 @@ import { adminServices } from "../../../../backend/admin.ts";
 import { documentId, recommendationError, RecommendationError, requireWorker } from "../../../../backend/recommendations.ts";
 import { ensureRecommendationSettings } from "../../../../backend/recommendationSettings.ts";
 import { isEmailDue } from "../../../../lib/emailFrequency.ts";
+import nextServer from "next/server.js";
 
 // The worker checks consent again immediately before sending, and records successful delivery afterward.
 export async function GET(request: Request) {
+  await nextServer.connection();
   try {
     requireWorker(request);
     const uid = documentId(new URL(request.url).searchParams.get("uid"));

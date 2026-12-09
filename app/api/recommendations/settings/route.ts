@@ -1,8 +1,10 @@
 import { recommendationError, RecommendationError, requireUser } from "../../../../backend/recommendations.ts";
 import { ensureRecommendationSettings } from "../../../../backend/recommendationSettings.ts";
 import { isEmailFrequency } from "../../../../lib/emailFrequency.ts";
+import nextServer from "next/server.js";
 
 export async function GET(request: Request) {
+  await nextServer.connection();
   try {
     const user = await requireUser(request);
     if (!user.email || user.firebase.sign_in_provider === "anonymous") throw new RecommendationError("An account with an email is required.", 400);

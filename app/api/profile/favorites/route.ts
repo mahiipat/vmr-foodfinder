@@ -1,8 +1,10 @@
 import { adminServices } from "../../../../backend/admin.ts";
 import { requireUser, recommendationError, RecommendationError } from "../../../../backend/recommendations.ts";
 import { nameKey } from "../../../../lib/recommendations.ts";
+import nextServer from "next/server.js";
 
 export async function GET(request: Request) {
+  await nextServer.connection();
   try {
     const user = await requireUser(request);
     const profile = (await adminServices().db.collection("profiles").doc(user.uid).get()).data();

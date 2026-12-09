@@ -122,6 +122,7 @@ Schedules are best-effort and can be delayed or skipped by GitHub. Scheduled wor
 - **401/403:** verify that the worker secret matches the Vercel environment and that Vercel deployment protection is not intercepting the request.
 - **404 or HTML instead of JSON:** verify the app URL, deploy the current API routes, and check for Vercel login redirects.
 - **500/502/503:** inspect Vercel function logs and Firebase/provider environment settings. A public Firebase backend needs server credentials; local emulator settings do not work in production.
+- **`NEXT_PRERENDER_INTERRUPTED` during a build:** authenticated GET handlers must defer to request time before entering their application `try/catch`. These handlers use `await nextServer.connection()` outside the catch boundary; otherwise Next's internal header-access signal can become a cached/static 500. Do not add `NODE_OPTIONS` or disable Cache Components to work around this. Build with `RECOMMENDATION_WORKER_SECRET` configured when validating this behavior.
 
 To test public reachability without sharing a secret, open `https://YOUR-PRODUCTION-DOMAIN/api/recommendations/jobs`. The application should return a JSON unauthorized error (or a JSON configuration error if the shared secret has not been set), not a connection failure or a Vercel login page. A 401 response without a secret is expected. Do not put the shared secret in the browser URL. After fixing secrets, start a new manual run; after changing code, commit/push first so Actions can use the update.
 
