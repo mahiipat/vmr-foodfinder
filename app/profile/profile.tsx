@@ -9,6 +9,7 @@ import { getAccountPreferences, saveAccountPreferences } from "../../lib/account
 import { trackScreen } from "../../lib/analytics";
 import { ALL_ALLERGENS, ALL_DIETARY_TAGS, allergenLabels, dietaryLabels, type Allergen, type DietaryTag } from "../../lib/dietary";
 import RecommendationEmail from "../components/recommendationEmail";
+import PreferredRestaurants from "../components/preferredRestaurants";
 
 export default function Profile() {
   const router = useRouter();
@@ -224,6 +225,7 @@ export default function Profile() {
                 <button disabled={prefsBusy} type="submit" className="mt-7 w-full rounded-full bg-[#343329] px-8 py-4 text-[11px] uppercase tracking-[0.2em] text-white disabled:opacity-40">{prefsBusy ? "Saving..." : "Save preferences →"}</button>
               </form>
               <RecommendationEmail />
+              <PreferredRestaurants />
               <form onSubmit={openRoom} className="mt-12 border-t border-[#343329]/20 pt-8">
                 <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">04 / Join your friends</p>
                 <h3 className="mt-3 font-serif text-3xl">Have a room code?</h3>

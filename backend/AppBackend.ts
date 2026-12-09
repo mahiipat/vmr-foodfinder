@@ -661,9 +661,8 @@ export type Profile = {
   distanceCapMiles: number | null;
   hostLocation: HostLocation | null;
   dietaryNeeds: DietaryTag[];
-  allergies?: Allergen[];
-  emailDefaultEnabled?: boolean;
-  emailEnabled?: boolean;
+  emailDefaultFrequency?: "none" | "weekly";
+  emailFrequency?: "none" | "daily" | "weekly";
   emailAssignedAt?: number;
   lastEmailedOn?: string;
 };
@@ -698,8 +697,9 @@ export function validateProfile(input: unknown): Profile {
   if (typeof input.displayName !== "string" || input.displayName.trim().length > 100) {
     throw new RoomError("Display name must be a string of at most 100 characters.");
   }
-  const hasEmailSettings = "emailDefaultEnabled" in input || "emailEnabled" in input || "emailAssignedAt" in input;
-  if (hasEmailSettings && (typeof input.emailDefaultEnabled !== "boolean" || typeof input.emailEnabled !== "boolean" ||
+  const hasEmailSettings = "emailDefaultFrequency" in input || "emailFrequency" in input || "emailAssignedAt" in input;
+  if (hasEmailSettings && ((input.emailDefaultFrequency !== "none" && input.emailDefaultFrequency !== "weekly") ||
+      (input.emailFrequency !== "none" && input.emailFrequency !== "daily" && input.emailFrequency !== "weekly") ||
       typeof input.emailAssignedAt !== "number" || !Number.isFinite(input.emailAssignedAt) || input.emailAssignedAt < 0)) {
     throw new RoomError("Invalid profile email settings.");
   }
@@ -750,9 +750,8 @@ export function validateProfile(input: unknown): Profile {
     distanceCapMiles: input.distanceCapMiles,
     hostLocation,
     dietaryNeeds: dietaryNeeds(input.dietaryNeeds ?? []),
-    allergies: allergies(input.allergies ?? []),
-    ...(hasEmailSettings ? { emailDefaultEnabled: input.emailDefaultEnabled as boolean,
-      emailEnabled: input.emailEnabled as boolean, emailAssignedAt: input.emailAssignedAt as number } : {}),
+    ...(hasEmailSettings ? { emailDefaultFrequency: input.emailDefaultFrequency as "none" | "weekly",
+      emailFrequency: input.emailFrequency as "none" | "daily" | "weekly", emailAssignedAt: input.emailAssignedAt as number } : {}),
     ...(typeof input.lastEmailedOn === "string" ? { lastEmailedOn: input.lastEmailedOn } : {}),
   };
 }
