@@ -63,6 +63,7 @@ export default function Results({ roomId }: { roomId: string }) {
   ).length;
   const finalWinner = state?.phase === "results" ? state.winner : null;
   const dietaryNeeds = state?.groupDietaryNeeds ?? [];
+  const groupAllergies = state?.groupAllergies ?? [];
   const satisfaction = state?.satisfactionByMember ?? {};
   const responses = Object.values(satisfaction);
   const happyCount = responses.filter(Boolean).length;
@@ -126,6 +127,7 @@ export default function Results({ roomId }: { roomId: string }) {
                       restaurant={finalWinner}
                       size="large"
                       dietaryNeeds={dietaryNeeds}
+                      allergies={groupAllergies}
                       footer={
                         <p className="mt-5 text-xs uppercase tracking-[0.2em] text-[#777466]">
                           {finalWinner.votes} {finalWinner.votes === 1 ? "vote" : "votes"}
@@ -227,6 +229,7 @@ export default function Results({ roomId }: { roomId: string }) {
                 restaurant={restaurant}
                 rank={index + 1}
                 dietaryNeeds={dietaryNeeds}
+                      allergies={groupAllergies}
                 footer={
                   <div className="mt-5">
                     <p className="text-right text-sm">{restaurant.votes} {restaurant.votes === 1 ? "vote" : "votes"}</p>

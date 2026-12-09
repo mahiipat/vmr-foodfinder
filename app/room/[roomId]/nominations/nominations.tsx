@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ALL_BUDGET_RANGES,
   budgetRangeLabels,
+  createNomination,
   markMemberReadyForVoting,
   removeNomination,
   restaurantNameKey,
@@ -16,12 +17,14 @@ import {
 } from "../../../../backend/AppBackend";
 import { getMemberSession } from "../../../../lib/foodfinder";
 import { trackScreen } from "../../../../lib/analytics";
-import { lookupDietary, type DietaryTag } from "../../../../lib/dietary";
+import { lookupDietary, type Allergen, type DietaryTag } from "../../../../lib/dietary";
+import { withAllergyInfo } from "../../../../lib/allergyInfo";
 import { placeToRestaurant, type PlaceResult } from "../../../../lib/places";
 import LocationDistance from "../locationDistance";
 import RestaurantSearch from "../../../components/restaurantSearch";
 import RestaurantCard from "../../../components/restaurantCard";
 import DietaryNeedsPicker from "../../../components/dietaryNeedsPicker";
+import AllergyPicker from "../../../components/allergyPicker";
 import { useGroupCenter } from "../../../components/useGroupCenter";
 import Recommendations from "../../../components/recommendations";
 
@@ -36,6 +39,11 @@ export default function Nominations({ roomId }: { roomId: string }) {
   const [saving, setSaving] = useState(false);
   // "Find details" on a typed nomination fills the search box with its name
   const [searchRequest, setSearchRequest] = useState<{ query: string; key: number } | null>(null);
+  // the latest picker selection while it saves, so quick clicks build on each other instead of racing
+  const [dietaryDraft, setDietaryDraft] = useState<DietaryTag[] | null>(null);
+  const [allergyDraft, setAllergyDraft] = useState<Allergen[] | null>(null);
+  // picker saves run one at a time, in click order, so an older save can't land last
+  const pickerSaves = useRef<Promise<unknown>>(Promise.resolve());
   const center = useGroupCenter(state?.room, state?.hostLocation);
 
   useEffect(() => trackScreen("nominations"), [roomId]);
@@ -90,24 +98,50 @@ export default function Nominations({ roomId }: { roomId: string }) {
   async function saveDietaryNeeds(nextNeeds: DietaryTag[]) {
     if (!memberId) return;
 
+    setDietaryDraft(nextNeeds);
     setError("");
     try {
-      const result = await submitPreferences(roomId, memberId, { dietaryNeeds: nextNeeds });
+      const save = pickerSaves.current.catch(() => {}).then(() => submitPreferences(roomId, memberId, { dietaryNeeds: nextNeeds }));
+      pickerSaves.current = save;
+      const result = await save;
       setState(result.state);
     } catch (error) {
       setError(userErrorMessage(error, "Unable to save dietary needs. Please try again."));
+    } finally {
+      // keep a newer selection that's still saving
+      setDietaryDraft((draft) => draft === nextNeeds ? null : draft);
     }
   }
 
-  // picked from Google Places search; looks up Yelp dietary info before saving
-  async function addPlace(place: PlaceResult) {
-    const dietary = await lookupDietary(place);
-    await addRestaurant(place.name, placeToRestaurant(place, dietary));
+  async function saveAllergies(nextAllergies: Allergen[]) {
+    if (!memberId) return;
+
+    setAllergyDraft(nextAllergies);
+    setError("");
+    try {
+      const save = pickerSaves.current.catch(() => {}).then(() => submitPreferences(roomId, memberId, { allergies: nextAllergies }));
+      pickerSaves.current = save;
+      const result = await save;
+      setState(result.state);
+    } catch (error) {
+      setError(userErrorMessage(error, "Unable to save allergies. Please try again."));
+    } finally {
+      setAllergyDraft((draft) => draft === nextAllergies ? null : draft);
+    }
   }
 
-  // typed name, used when search is unavailable or can't find the place
+  // picked from Google Places search; looks up Yelp dietary info, the chain allergen chart,
+  // and the restaurant's own menu/allergy links before saving
+  async function addPlace(place: PlaceResult) {
+    const dietary = await lookupDietary(place);
+    await addRestaurant(place.name, await withAllergyInfo(placeToRestaurant(place, dietary)));
+  }
+
+  // typed name, used when search is unavailable or can't find the place.
+  // A typed chain name ("Chipotle") still gets that chain's official allergen chart.
   async function addTypedName(restaurantName: string) {
-    await addRestaurant(restaurantName);
+    const typed = await withAllergyInfo(createNomination(restaurantName));
+    await addRestaurant(restaurantName, typed.chainSlug ? typed : undefined);
   }
 
   async function addRestaurant(nameInput: string, restaurant?: Restaurant): Promise<boolean> {
@@ -173,8 +207,10 @@ export default function Nominations({ roomId }: { roomId: string }) {
   }
 
   const restaurants = state?.options || [];
-  const myDietaryNeeds = myPreference?.dietaryNeeds || [];
+  const myDietaryNeeds = dietaryDraft ?? myPreference?.dietaryNeeds ?? [];
   const dietaryNeeds = state?.groupDietaryNeeds || [];
+  const myAllergies = allergyDraft ?? myPreference?.allergies ?? [];
+  const groupAllergies = state?.groupAllergies || [];
   const nominatedPlaceIds = restaurants.flatMap((restaurant) => restaurant.placeId ? [restaurant.placeId] : []);
   const waiting = Boolean(myPreference?.readyToVote);
   const readyCount = state?.readyMemberIds.length || 0;
@@ -222,7 +258,8 @@ export default function Nominations({ roomId }: { roomId: string }) {
             state?.distanceCapMiles, state?.room.location, state?.members.map((member) => member.id)])}
           disabled={saving || waiting}
           dietaryNeeds={dietaryNeeds}
-          onNominate={(restaurant) => addRestaurant(restaurant.name, restaurant)}
+          allergies={groupAllergies}
+          onNominate={async (restaurant) => addRestaurant(restaurant.name, await withAllergyInfo(restaurant))}
         />}
 
         <section className="relative z-10 mx-auto mt-20 grid max-w-5xl gap-14 px-8 pb-20 md:grid-cols-2">
@@ -264,6 +301,12 @@ export default function Nominations({ roomId }: { roomId: string }) {
             <DietaryNeedsPicker
               selected={myDietaryNeeds}
               onChange={(next) => void saveDietaryNeeds(next)}
+              disabled={!memberId || saving || waiting}
+            />
+
+            <AllergyPicker
+              selected={myAllergies}
+              onChange={(next) => void saveAllergies(next)}
               disabled={!memberId || saving || waiting}
             />
           </div>
@@ -325,6 +368,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
                   key={restaurant.id}
                   restaurant={restaurant}
                   dietaryNeeds={dietaryNeeds}
+                  allergies={groupAllergies}
                   footer={
                     <div className="mt-5 flex items-center justify-between gap-4 text-xs">
                       {restaurant.id.startsWith("nomination-") ? (

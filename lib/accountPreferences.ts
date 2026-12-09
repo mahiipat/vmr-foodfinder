@@ -1,5 +1,5 @@
 import { auth } from "../backend/firebase";
-import type { DietaryTag } from "../lib/dietary";
+import type { Allergen, DietaryTag } from "../lib/dietary";
 import {
   ALL_BUDGET_RANGES,
   getProfile,
@@ -11,12 +11,14 @@ export type AccountPreferences = {
   budgetRanges: BudgetRange[];
   distanceCapMiles: number | null;
   dietaryNeeds: DietaryTag[];
+  allergies: Allergen[];
 };
 
 export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
   budgetRanges: [...ALL_BUDGET_RANGES],
   distanceCapMiles: null,
   dietaryNeeds: [],
+  allergies: [],
 };
 
 export async function getAccountPreferences(
@@ -34,6 +36,7 @@ export async function getAccountPreferences(
     budgetRanges: profile.budgetRanges,
     distanceCapMiles: profile.distanceCapMiles,
     dietaryNeeds: profile.dietaryNeeds ?? [],
+    allergies: profile.allergies ?? [],
   };
 }
 
@@ -59,5 +62,6 @@ export async function saveAccountPreferences(
     budgetRanges: preferences.budgetRanges,
     distanceCapMiles: preferences.distanceCapMiles,
     dietaryNeeds: preferences.dietaryNeeds,
+    allergies: preferences.allergies,
   });
 }

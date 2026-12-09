@@ -44,7 +44,8 @@ service cloud.firestore {
       return data.keys().hasOnly(['version', 'groupName', 'location', 'createdAt', 'tieStrategy',
           'phase', 'round', 'members', 'preferences', 'restaurants', 'candidateIds', 'votes',
           'initialVotes', 'winnerId', 'reaskReason', 'feedback', 'study',
-          'hostId', 'votingMethod', 'votingAssignment', 'timeoutSeconds', 'votingDeadlineMs', 'timedOutRounds']) &&
+          'hostId', 'votingMethod', 'votingAssignment', 'timeoutSeconds', 'votingDeadlineMs', 'timedOutRounds',
+          'allergyVetoes']) &&
         data.version == 2 && data.groupName is string && data.groupName.size() <= 100 &&
         data.location is string && data.location.size() <= 500 && data.createdAt is number &&
         data.tieStrategy in ['random', 'runoff'] &&
@@ -64,11 +65,13 @@ service cloud.firestore {
         (!('votingAssignment' in data) || data.votingAssignment in ['explicit', 'randomized']) &&
         (!('timeoutSeconds' in data) || data.timeoutSeconds in [0, 30, 60, 120, 300]) &&
         (!('votingDeadlineMs' in data) || data.votingDeadlineMs == null || boundedNumber(data.votingDeadlineMs, 1000000000000000)) &&
-        (!('timedOutRounds' in data) || (data.timedOutRounds is int && data.timedOutRounds >= 0 && data.timedOutRounds <= 2));
+        (!('timedOutRounds' in data) || (data.timedOutRounds is int && data.timedOutRounds >= 0 && data.timedOutRounds <= 2)) &&
+        (!('allergyVetoes' in data) || (data.allergyVetoes is list && data.allergyVetoes.size() <= 900));
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['displayName', 'favorites', 'budgetRanges', 'distanceCapMiles', 'hostLocation', 'dietaryNeeds']) &&
+      return data.keys().hasOnly(['displayName', 'favorites', 'budgetRanges', 'distanceCapMiles', 'hostLocation', 'dietaryNeeds', 'allergies']) &&
         (!('dietaryNeeds' in data) || (data.dietaryNeeds is list && data.dietaryNeeds.size() <= 5 && data.dietaryNeeds.hasOnly(['vegetarian', 'vegan', 'gluten_free', 'halal', 'kosher']))) &&
+        (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 9 && data.allergies.hasOnly(['peanut', 'tree_nut', 'milk', 'egg', 'wheat', 'soy', 'fish', 'shellfish', 'sesame']))) &&
         data.displayName is string && data.displayName.size() <= 100 &&
         data.favorites is list && data.favorites.size() <= 30 &&
         data.budgetRanges is list && data.budgetRanges.size() > 0 && data.budgetRanges.size() <= 4 &&
@@ -129,6 +132,8 @@ service cloud.firestore {
           (name == 'decision_completed' && extra.hasOnly(['resolution_method', 'had_tie', 'random_fallback', 'decision_seconds', 'winner_vote_count']) && p.resolution_method in ['none', 'runoff', 'random'] && p.had_tie is bool && p.random_fallback is bool && boundedNumber(p.decision_seconds, 1000000000000) && boundedNumber(p.winner_vote_count, 30)) ||
           (name == 'budget_ranges_updated' && extra.hasOnly(['selected_range_count']) && boundedNumber(p.selected_range_count, 4)) ||
           (name == 'dietary_needs_updated' && extra.hasOnly(['need_count']) && boundedNumber(p.need_count, 5)) ||
+          (name == 'allergies_updated' && extra.hasOnly(['allergy_count']) && boundedNumber(p.allergy_count, 9)) ||
+          (name == 'allergy_veto' && extra.hasOnly(['remaining_count']) && boundedNumber(p.remaining_count, 900)) ||
           (name == 'restaurant_nominated' && extra.hasOnly(['added_count', 'source', 'dietary_info_found']) && boundedNumber(p.added_count, 30) && p.source in ['typed', 'provider', 'google_places'] && p.dietary_info_found is bool) ||
           (name == 'restaurant_nomination_removed' && extra.hasOnly(['removed_count']) && boundedNumber(p.removed_count, 30)) ||
           (name == 'restaurant_details_updated' && extra.hasOnly(['updated_count']) && boundedNumber(p.updated_count, 30)) ||
