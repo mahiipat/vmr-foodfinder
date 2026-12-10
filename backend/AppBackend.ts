@@ -691,7 +691,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validateProfile(input: unknown): Profile {
   if (!isRecord(input) || Object.keys(input).some((key) => ![
     "displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds", "allergies",
-    "emailDefaultEnabled", "emailEnabled", "emailAssignedAt", "lastEmailedOn",
+    "emailDefaultFrequency", "emailFrequency", "emailAssignedAt", "lastEmailedOn",
   ].includes(key))) {
     throw new RoomError("Invalid profile fields.");
   }
@@ -751,6 +751,7 @@ export function validateProfile(input: unknown): Profile {
     distanceCapMiles: input.distanceCapMiles,
     hostLocation,
     dietaryNeeds: dietaryNeeds(input.dietaryNeeds ?? []),
+    allergies: allergies(input.allergies ?? []),
     ...(hasEmailSettings ? { emailDefaultFrequency: input.emailDefaultFrequency as "none" | "weekly",
       emailFrequency: input.emailFrequency as "none" | "daily" | "weekly", emailAssignedAt: input.emailAssignedAt as number } : {}),
     ...(typeof input.lastEmailedOn === "string" ? { lastEmailedOn: input.lastEmailedOn } : {}),
