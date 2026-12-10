@@ -661,6 +661,7 @@ export type Profile = {
   distanceCapMiles: number | null;
   hostLocation: HostLocation | null;
   dietaryNeeds: DietaryTag[];
+  allergies?: Allergen[];
   emailDefaultFrequency?: "none" | "weekly";
   emailFrequency?: "none" | "daily" | "weekly";
   emailAssignedAt?: number;
