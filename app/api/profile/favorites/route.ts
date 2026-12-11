@@ -62,3 +62,31 @@ export async function PUT(request: Request) {
     return Response.json({ saved: true, ...result });
   } catch (error) { return recommendationError(error); }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const user = await requireUser(request);
+    if (!user.email || user.firebase.sign_in_provider === "anonymous") throw new RecommendationError("Sign in to remove preferred restaurants.", 400);
+    let body: unknown;
+    try { body = await request.json(); }
+    catch { throw new RecommendationError("Invalid restaurant.", 400); }
+    if (typeof body !== "object" || body === null || Array.isArray(body) || !("name" in body) ||
+        typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 200) {
+      throw new RecommendationError("Choose a restaurant name of at most 200 characters.", 400);
+    }
+    const key = nameKey(body.name);
+    const { db } = adminServices();
+    const ref = db.collection("profiles").doc(user.uid);
+    const result = await db.runTransaction(async (transaction) => {
+      const profile = (await transaction.get(ref)).data();
+      if (!profile) return { favorites: [], restaurants: [] };
+      const favorites: string[] = profile.favorites ?? [];
+      const details: Restaurant[] = profile.favoriteRestaurants ?? [];
+      const nextFavorites = favorites.filter((name) => nameKey(name) !== key);
+      const favoriteRestaurants = details.filter((restaurant) => nameKey(restaurant.name) !== key);
+      transaction.set(ref, { ...profile, favorites: nextFavorites, favoriteRestaurants });
+      return { favorites: nextFavorites, restaurants: savedRestaurants(nextFavorites, favoriteRestaurants) };
+    });
+    return Response.json({ removed: true, ...result });
+  } catch (error) { return recommendationError(error); }
+}

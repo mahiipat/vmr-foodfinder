@@ -41,6 +41,17 @@ export default function PreferredRestaurants({ dietaryNeeds = [], allergies = []
     await save(async () => withAllergyInfo(placeToRestaurant(place, await lookupDietary(place))));
   }
 
+  async function remove(restaurant: Restaurant) {
+    if (saving) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const result = await recommendationRequest<FavoritesResponse>("/api/profile/favorites", { name: restaurant.name }, "DELETE");
+      setRestaurants(result.restaurants);
+      setMessage(`${restaurant.name} removed from your preferred restaurants.`);
+    } catch (error) { setError(error instanceof Error ? error.message : "Unable to remove preferred restaurant."); }
+    finally { setSaving(false); }
+  }
+
   return <section className="mt-12 border-t border-[#343329]/20 pt-8">
     <h3 className="font-serif text-3xl">Preferred restaurants.</h3>
     <p className="mt-3 text-xs text-[#68665A]">Search by restaurant name and city, or save from your recommendation emails. These favorites prefill your nominations when you join a new room.</p>
@@ -51,7 +62,12 @@ export default function PreferredRestaurants({ dietaryNeeds = [], allergies = []
     {loading ? <p role="status" className="mt-4 text-sm text-[#777466]">Loading preferred restaurants...</p>
       : restaurants.length ? <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">{restaurants.map((restaurant) => (
         <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} allergies={allergies}
-          footer={restaurant.id.startsWith("nomination-") ? <p className="mt-4 text-xs text-[#777466]">Saved without place details. Search above and select the matching restaurant to add them.</p> : undefined} />
+          footer={<>
+            {restaurant.id.startsWith("nomination-") && <p className="mt-4 text-xs text-[#777466]">Saved without place details. Search above and select the matching restaurant to add them.</p>}
+            <button type="button" disabled={saving} onClick={() => void remove(restaurant)}
+              aria-label={`Remove ${restaurant.name} from preferred restaurants`}
+              className="mt-4 text-xs text-[#9C5A49] hover:underline disabled:opacity-40">Remove from preferred</button>
+          </>} />
       ))}</div> : !error && <p className="mt-4 text-sm text-[#777466]">No preferred restaurants saved yet.</p>}
   </section>;
 }
