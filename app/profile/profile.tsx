@@ -102,9 +102,9 @@ export default function Profile() {
     <main className="min-h-screen bg-[#A99B82] px-4 py-6 text-[#343329] sm:px-10 sm:py-10">
       <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden rounded-sm bg-[#F0EADF] shadow-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.45),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.40),transparent_45%)]" />
-        <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/15 px-6 py-6 sm:px-12">
+        <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/15 px-6 py-6 sm:px-12">
           <Link href="/" className="text-[10px] uppercase tracking-[0.2em]">← Home</Link>
-          <Link href="/" className="font-serif text-3xl">foodfinder.</Link>
+          <Link href="/" className="order-first w-full text-center font-serif text-3xl sm:order-none sm:w-auto">foodfinder.</Link>
           <span className="text-[10px] uppercase tracking-[0.2em]">My profile</span>
         </nav>
         <section className="relative z-10 mx-auto max-w-2xl px-6 pb-24 pt-16 sm:pt-20">
@@ -117,7 +117,7 @@ export default function Profile() {
             <p role="status" className="mt-16 text-center text-sm text-[#68665A]">Loading your profile...</p>
           ) : user ? (
             <div className="mt-14 border-y border-[#343329]/25 py-10">
-              <div className="flex flex-col items-center gap-4 text-center">
+              <div className="flex flex-col items-center gap-4 wrap-anywhere text-center">
                 <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#566B48]/40 bg-[#E4E8D8] font-serif text-4xl text-[#566B48]">
                   {(user.displayName || user.email || "?").charAt(0).toUpperCase()}
                 </div>
@@ -129,7 +129,7 @@ export default function Profile() {
                 <label htmlFor="display-name" className="mt-6 block text-sm">Display name</label>
                 <input id="display-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required className="mt-2 w-full border-b border-[#343329]/40 bg-transparent px-2 py-3 outline-none focus:border-[#343329]" placeholder="Your name" />
                 <label className="mt-6 block text-sm">Email address</label>
-                <div className="mt-2 border-b border-[#343329]/20 px-2 py-3 text-sm text-[#68665A]">{user.email}</div>
+                <div className="mt-2 wrap-anywhere border-b border-[#343329]/20 px-2 py-3 text-sm text-[#68665A]">{user.email}</div>
                 <button type="submit" disabled={saving || !name.trim() || name.trim() === (user.displayName ?? "")} className="mt-8 w-full rounded-full bg-[#343329] px-8 py-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-[#565344] disabled:cursor-not-allowed disabled:opacity-40">
                   {saving ? "Saving..." : "Save changes →"}
                 </button>
@@ -240,7 +240,7 @@ export default function Profile() {
             </div>
           ) : null}
         </section>
-        <footer className="relative z-10 flex items-center justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+        <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
           <span>Made for good company</span><span>FoodFinder © 2026</span>
         </footer>
       </div>

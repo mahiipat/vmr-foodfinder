@@ -99,7 +99,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
 
     if (unavailable) {
         return (
-            <div className="mt-6">
+            <div className="mt-6 min-w-0">
                 <p role="alert" className="mb-3 text-xs text-[#9C5A49]">Restaurant search is not configured. You can still save a name without place details.</p>
                 <input
                     aria-label="Restaurant name"
@@ -138,7 +138,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
                 className="w-full border-b border-[#343329]/30 bg-transparent px-2 py-3 outline-none"
             />
 
-            <p className="mt-5 text-[10px] uppercase tracking-[0.25em] text-[#777466]">
+            <p className="mt-5 wrap-anywhere text-[10px] uppercase tracking-[0.25em] text-[#777466]">
                 {heading}{loading && " · Searching..."}
             </p>
             {error && <p className="mt-2 text-xs text-[#9C5A49]">{error}</p>}
@@ -153,18 +153,18 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
                     ].filter(Boolean);
 
                     return (
-                        <div key={place.placeId} className="flex items-center gap-4 border border-[#343329]/15 bg-white/20 p-3">
+                        <div key={place.placeId} className="grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-3 border border-[#343329]/15 bg-white/20 p-3 sm:flex sm:gap-4">
                             {place.photoName ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={placePhotoUrl(place.photoName, 160)} alt="" loading="lazy" className="h-16 w-16 shrink-0 object-cover" />
+                                <img src={placePhotoUrl(place.photoName, 160)} alt="" loading="lazy" className="h-12 w-12 shrink-0 object-cover sm:h-16 sm:w-16" />
                             ) : (
-                                <div className="flex h-16 w-16 shrink-0 items-center justify-center bg-[#343329]/10 font-serif text-2xl text-[#777466]">
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center bg-[#343329]/10 font-serif text-2xl text-[#777466] sm:h-16 sm:w-16">
                                     {place.name.charAt(0).toUpperCase()}
                                 </div>
                             )}
                             <div className="min-w-0 flex-1">
                                 <p className="truncate font-serif text-lg">{place.name}</p>
-                                <p className="text-xs text-[#68665A]">{details.join(" · ")}</p>
+                                <p className="wrap-anywhere text-xs text-[#68665A]">{details.join(" · ")}</p>
                                 <p className="truncate text-xs text-[#777466]">
                                     {place.rating !== null && `★ ${place.rating.toFixed(1)} (${place.userRatingCount ?? 0}) · `}
                                     {place.address}
@@ -173,7 +173,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
                             <button
                                 onClick={() => void addPlace(place)}
                                 disabled={disabled || added || addingId !== ""}
-                                className="shrink-0 rounded-full border border-[#343329] px-4 py-2 text-[10px] uppercase tracking-[0.15em] hover:bg-[#343329] hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-inherit"
+                                className="col-span-2 min-h-11 w-full shrink-0 rounded-full border border-[#343329] px-4 py-2 text-[10px] uppercase tracking-[0.15em] hover:bg-[#343329] hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-inherit sm:min-h-0 sm:w-auto"
                             >
                                 {added ? "Added" : addingId === place.placeId ? "Adding..." : "Add +"}
                             </button>
@@ -190,7 +190,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
                 <button
                     onClick={() => void addName()}
                     disabled={disabled}
-                    className="mt-3 text-xs text-[#68665A] underline disabled:opacity-40"
+                    className="mt-3 max-w-full wrap-anywhere text-left text-xs text-[#68665A] underline disabled:opacity-40"
                 >
                     Can&apos;t find it? Add &quot;{trimmed}&quot; without details
                 </button>

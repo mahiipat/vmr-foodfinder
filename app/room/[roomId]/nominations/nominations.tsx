@@ -255,7 +255,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
       <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden bg-[#F0EADF] shadow-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.35),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.35),transparent_45%)]"></div>
 
-        <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/15 px-6 py-6 sm:px-12">
+        <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/15 px-6 py-6 sm:px-12">
           <button
             onClick={() => router.push(`/room/${roomId}`)}
             className="text-[10px] uppercase tracking-[0.2em]"
@@ -263,7 +263,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
             {" "}
             ← Your Room{" "}
           </button>
-          <span className="font-serif text-3xl">foodfinder.</span>
+          <span className="order-first w-full text-center font-serif text-3xl sm:order-none sm:w-auto">foodfinder.</span>
           <span className="text-[10px] uppercase tracking-[0.2em]">
             {" "}
             Nominations{" "}
@@ -275,7 +275,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
             {" "}
             The possibilities{" "}
           </p>
-          <h1 className="mt-5 font-serif text-[clamp(4rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">
+          <h1 className="mt-5 font-serif text-[clamp(3rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">
             {" "}
             On the menu.{" "}
           </h1>
@@ -294,8 +294,8 @@ export default function Nominations({ roomId }: { roomId: string }) {
           onNominate={async (restaurant) => addRestaurant(restaurant.name, await withAllergyInfo(restaurant))}
         />}
 
-        <section className="relative z-10 mx-auto mt-20 grid max-w-5xl gap-14 px-8 pb-20 md:grid-cols-2">
-          <div className="border-t border-[#343329]/30 pt-8">
+        <section className="relative z-10 mx-auto mt-20 grid max-w-5xl grid-cols-1 gap-14 px-4 pb-20 sm:px-8 md:grid-cols-2">
+          <div className="min-w-0 border-t border-[#343329]/30 pt-8">
             <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">
               {" "}
               01 / Set your limits{" "}
@@ -343,7 +343,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
             />
           </div>
 
-          <div className="border-t border-[#343329]/30 pt-8">
+          <div className="min-w-0 border-t border-[#343329]/30 pt-8">
             <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">
               {" "}
               02 / Your suggestions{" "}
@@ -377,7 +377,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
           </div>
         </section>
 
-        <section className="relative z-10 mx-auto max-w-5xl px-8 pb-20">
+        <section className="relative z-10 mx-auto max-w-5xl px-4 pb-20 sm:px-8">
           <div className="border-t border-[#343329]/30 pt-8">
             <p className="text-[10px] uppercase tracking-[0.3em] text-[#777466]">
               {" "}
@@ -394,7 +394,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
               </p>
             )}
 
-            <div className="mt-8 grid gap-5 md:grid-cols-2">
+            <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
               {restaurants.map((restaurant) => (
                 <RestaurantCard
                   key={restaurant.id}
@@ -406,7 +406,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
                       {myPreference && !passesDistanceLimit(restaurant, myPreference) && (
                         <p className="mt-5 text-xs text-[#9C5A49]">Outside your travel limit. Excluded from voting.</p>
                       )}
-                      <div className="mt-5 flex items-center justify-between gap-4 text-xs">
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-4 text-xs">
                         {restaurant.id.startsWith("nomination-") ? (
                           <button
                             type="button"
@@ -475,7 +475,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
           )}
         </section>
 
-        <footer className="relative z-10 flex justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+        <footer className="relative z-10 flex flex-wrap justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
           <span> Made for good company </span>
           <span> FoodFinder © 2026 </span>
         </footer>

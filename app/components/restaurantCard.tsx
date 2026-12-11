@@ -28,10 +28,10 @@ export default function RestaurantCard({ restaurant, size = "small", dietaryNeed
     ].filter(Boolean);
 
     return (
-        <div className={`overflow-hidden border border-[#343329]/20 bg-white/20 ${large ? "text-left" : ""}`}>
+        <div className={`min-w-0 overflow-hidden wrap-anywhere border border-[#343329]/20 bg-white/20 ${large ? "text-left" : ""}`}>
             <Photo restaurant={restaurant} large={large} />
 
-            <div className={large ? "p-8" : "p-5"}>
+            <div className={large ? "p-5 sm:p-8" : "p-5"}>
                 <h3 className={`font-serif ${large ? "text-5xl sm:text-6xl" : "text-2xl"}`}>
                     {rank !== undefined && <span className="text-[#777466]">{String(rank).padStart(2, "0")} / </span>}
                     {restaurant.name}

@@ -125,15 +125,15 @@ export default function Voting({ roomId }: { roomId: string }) {
             <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden bg-[#F0EADF] shadow-2xl">
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.35),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.35),transparent_45%)]"></div>
 
-                <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/15 px-6 py-6 sm:px-12">
+                <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/15 px-6 py-6 sm:px-12">
                     <button onClick={() => router.push(`/room/${roomId}/nominations`)} className="text-[10px] uppercase tracking-[0.2em]"> ← Nominations </button>
-                    <span className="font-serif text-3xl">foodfinder.</span>
+                    <span className="order-first w-full text-center font-serif text-3xl sm:order-none sm:w-auto">foodfinder.</span>
                     <span className="text-[10px] uppercase tracking-[0.2em]">{state?.phase === "runoff" ? "Runoff" : "Voting"}</span>
                 </nav>
 
                 <section className="relative z-10 px-6 pt-20 text-center">
                     <p className="text-[10px] uppercase tracking-[0.35em] text-[#777466]"> The final say </p>
-                    <h1 className="mt-5 font-serif text-[clamp(4rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">{state?.phase === "runoff" ? "Runoff vote." : "Cast your vote."}</h1>
+                    <h1 className="mt-5 font-serif text-[clamp(3rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">{state?.phase === "runoff" ? "Runoff vote." : "Cast your vote."}</h1>
                     <p className="mx-auto mt-8 max-w-md text-sm leading-7 text-[#68665A]"> {state?.phase === "runoff" ? "It's a tie! Choose one of the tied restaurants." : ranked ? "Rank restaurants in preference order, starting with your favorite." : "Every opinion matters. Choose all restaurants you would be happy to visit."} </p>
                     <p className="mt-4 text-xs uppercase tracking-[0.2em] text-[#777466]"> Voting as {memberName || "Guest"} </p>
                     {remaining !== null && (
@@ -147,16 +147,16 @@ export default function Voting({ roomId }: { roomId: string }) {
                     {remaining === 0 && <p role="status" className="mt-3 text-sm">Time is up. Closing voting...</p>}
                 </section>
 
-                <section className="relative z-10 mx-auto mt-16 max-w-3xl px-8 pb-24">
+                <section className="relative z-10 mx-auto mt-16 max-w-3xl px-4 pb-24 sm:px-8">
                     <div className="border-t border-[#343329]/30">
                         {eligible.length === 0 && <p className="py-10 text-center text-sm text-[#68665A]">No eligible restaurants. Return to nominations.</p>}
 
                         {eligible.map((restaurant, index) => (
                             <div key={restaurant.id} className="border-b border-[#343329]/25">
                             <button onClick={() => toggleRestaurant(restaurant.id)} disabled={closed || saving} aria-pressed={selected.includes(restaurant.id)} className={`flex w-full items-center justify-between gap-5 px-4 pt-7 pb-4 text-left transition ${selected.includes(restaurant.id) ? "bg-[#D9D9C5]/60" : "hover:bg-white/30"}`}>
-                                <div className="flex items-center gap-6">
+                                <div className="flex min-w-0 items-center gap-3 sm:gap-6">
                                     <span className="text-[10px] text-[#777466]">{String(index + 1).padStart(2, "0")}</span>
-                                    <div>
+                                    <div className="min-w-0 wrap-anywhere">
                                         <h2 className="font-serif text-3xl sm:text-4xl">{restaurant.name}</h2>
                                         <p className="mt-2 text-xs text-[#68665A]">{restaurant.cuisine} · {restaurant.priceLabel}</p>
                                         <p className="mt-2 text-xs text-[#777466]">{restaurant.reviewCount > 0 ? `⭐ ${restaurant.rating.toFixed(1)} (${restaurant.reviewCount} ratings)` : "No ratings available"}</p>
@@ -195,7 +195,7 @@ export default function Voting({ roomId }: { roomId: string }) {
                     </div>
                 </section>
 
-                <footer className="relative z-10 flex justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+                <footer className="relative z-10 flex flex-wrap justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
                     <span> Made for good company </span>
                     <span> FoodFinder © 2026 </span>
                 </footer>

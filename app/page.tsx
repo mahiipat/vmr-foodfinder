@@ -86,8 +86,8 @@ export default function Home() {
 
                 <nav className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-b border-[#343329]/10 px-6 py-6 sm:px-12">
                     <a href="#create" className="text-[10px] font-semibold uppercase tracking-[0.25em]"> Create Group </a>
-                    <Link href="/" className="font-serif text-3xl tracking-tight"> foodfinder. </Link>
-                    <div className="flex items-center gap-4 text-[10px] font-semibold uppercase tracking-[0.15em]">
+                    <Link href="/" className="order-first w-full text-center font-serif text-3xl tracking-tight sm:order-none sm:w-auto"> foodfinder. </Link>
+                    <div className="flex min-w-0 flex-wrap items-center gap-4 wrap-anywhere text-[10px] font-semibold uppercase tracking-[0.15em]">
                         {account ? (
                             <>
                                 <span>Hi, {account.name}</span>
@@ -106,7 +106,7 @@ export default function Home() {
                 <section className="relative z-10 flex flex-col items-center px-6 pt-20 text-center sm:pt-24">
                     <p className="mb-7 text-[10px] font-semibold uppercase tracking-[0.35em] text-[#777466]"> Good food. Better company. </p>
 
-                    <h1 className="font-serif text-[clamp(4rem,10vw,9rem)] font-normal uppercase leading-[0.85] tracking-[-0.055em]">
+                    <h1 className="font-serif text-[clamp(3rem,10vw,9rem)] font-normal uppercase leading-[0.85] tracking-[-0.055em]">
                         Less Debating.
                         <span className="mt-2 block"> More Dining. </span>
                     </h1>
@@ -260,7 +260,7 @@ export default function Home() {
                     </div>
                 </section>
 
-                <footer id="about" className="relative z-10 flex items-center justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+                <footer id="about" className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
                     <span> Made for good company </span>
                     <span> FoodFinder © 2026 </span>
                 </footer>

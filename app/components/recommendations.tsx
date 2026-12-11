@@ -50,8 +50,8 @@ export default function Recommendations({ roomId, disabled, dietaryNeeds, allerg
   if (items.length === 0 && !error) return null;
 
   return (
-    <section className="relative z-10 mx-auto mt-16 max-w-5xl px-8" aria-label="Restaurant recommendations">
-      <div className="flex items-center justify-between gap-4 border-t border-[#343329]/30 pt-8">
+    <section className="relative z-10 mx-auto mt-16 max-w-5xl px-4 sm:px-8" aria-label="Restaurant recommendations">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#343329]/30 pt-8">
         <h2 className="font-serif text-3xl">Recommended for you.</h2>
         <button type="button" onClick={() => setRefreshNumber((value) => value + 1)} disabled={loading} className="text-xs underline disabled:opacity-40">
           {loading ? "Loading..." : "Refresh suggestions"}
@@ -59,7 +59,7 @@ export default function Recommendations({ roomId, disabled, dietaryNeeds, allerg
       </div>
       <p className="mt-3 text-sm text-[#68665A]">Restaurant ideas for this group. You decide what to nominate. Use Refresh suggestions to apply updated filters.</p>
       {loading ? <p role="status" className="mt-4 text-sm text-[#777466]">Finding restaurants for your group...</p> : error ? <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p> : null}
-      <div className="mt-6 grid gap-5 md:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
         {!loading && items.map(({ restaurant }) => (
           <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} allergies={allergies} footer={
             <div className="mt-4">

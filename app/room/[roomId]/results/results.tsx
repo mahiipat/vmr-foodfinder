@@ -103,22 +103,22 @@ export default function Results({ roomId }: { roomId: string }) {
     <main className="min-h-screen bg-[#A99B82] px-4 py-6 text-[#343329] sm:px-10 sm:py-10">
       <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden bg-[#F0EADF] shadow-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.45),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.40),transparent_45%)]" />
-        <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/15 px-6 py-6 sm:px-12">
+        <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/15 px-6 py-6 sm:px-12">
           <button onClick={() => { void trackEvent("return_to_voting"); router.push(`/room/${roomId}/vote`); }} className="text-[10px] uppercase tracking-[0.2em]">← Voting</button>
-          <span className="font-serif text-3xl">foodfinder.</span>
+          <span className="order-first w-full text-center font-serif text-3xl sm:order-none sm:w-auto">foodfinder.</span>
           <span className="text-[10px] uppercase tracking-[0.2em]">Results</span>
         </nav>
         <section className="relative z-10 px-6 pt-20 text-center">
           <p className="text-[10px] uppercase tracking-[0.35em] text-[#777466]">The moment of truth</p>
-          <h1 className="mt-5 font-serif text-[clamp(4rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">The verdict.</h1>
+          <h1 className="mt-5 font-serif text-[clamp(3rem,9vw,8rem)] uppercase leading-[0.85] tracking-[-0.05em]">The verdict.</h1>
           <p className="mx-auto mt-8 max-w-2xl text-sm leading-7 text-[#68665A]">Your group&apos;s preferences, all in one place. Here&apos;s how the votes stack up.</p>
         </section>
 
-        <section className="relative z-10 mx-auto mt-16 max-w-4xl px-8 pb-16 text-center">
+        <section className="relative z-10 mx-auto mt-16 max-w-4xl px-4 pb-16 text-center sm:px-8">
           <div className="border-y border-[#343329]/30 py-14">
             {finalWinner ? (
               <div className="flex flex-col items-center gap-8">
-                <div className="w-full border border-[#566B48]/40 bg-[#E4E8D8] px-6 py-9 sm:px-10">
+                <div className="w-full border border-[#566B48]/40 bg-[#E4E8D8] px-3 py-9 sm:px-10">
                   <p className="text-[10px] uppercase tracking-[0.3em] text-[#566B48]">
                     {rankings.length > 1 && rankings[0].votes === rankings[1].votes ? "It's a tie — a random winner was chosen!" : state?.round === 1 ? "The runoff winner" : "We have a winner!"}
                   </p>
@@ -140,7 +140,7 @@ export default function Results({ roomId }: { roomId: string }) {
                   <h3 className="font-serif text-2xl text-[#343329]">Happy with this pick?</h3>
                   <p className="mt-2 text-xs text-[#68665A]">Let your group know what you think.</p>
                   {memberId ? (
-                    <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <button type="button" disabled={feedbackSaving} onClick={() => void saveFeedback(true)}
                         aria-pressed={myResponse === true}
                         className={`border px-4 py-3 text-sm transition disabled:opacity-50 ${myResponse === true ? "border-[#566B48] bg-[#C4D2B5] font-semibold" : "border-[#566B48]/35 bg-[#F0EADF] hover:bg-[#D7E1CC]"}`}>
@@ -216,13 +216,13 @@ export default function Results({ roomId }: { roomId: string }) {
           </div>
         </section>
 
-        <section className="relative z-10 mx-auto max-w-4xl px-8 pb-24">
-          <div className="flex items-center justify-between"><h3 className="font-serif text-4xl">The full results.</h3><span className="text-xs text-[#777466]">{totalVotes} votes cast</span></div>
+        <section className="relative z-10 mx-auto max-w-4xl px-4 pb-24 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-serif text-4xl">The full results.</h3><span className="text-xs text-[#777466]">{totalVotes} votes cast</span></div>
           {state?.votingMethod === "ranked" && state.round === 0 && (
             <p className="mt-3 text-sm text-[#68665A]">Ranked choice: counts reflect the last elimination round. Eliminated restaurants have zero remaining votes.</p>
           )}
           {rankings.length === 0 && <p className="mt-8 text-sm text-[#777466]">No eligible restaurants yet.</p>}
-          <div className="mt-8 grid gap-5 sm:grid-cols-2">
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
             {rankings.map((restaurant, index) => (
               <RestaurantCard
                 key={restaurant.id}
@@ -244,7 +244,7 @@ export default function Results({ roomId }: { roomId: string }) {
           )}
           <div className="mt-16 flex flex-wrap justify-center gap-4"><button onClick={() => router.push(`/room/${roomId}/vote`)} className="rounded-full border border-[#343329] px-8 py-4 text-[10px] uppercase tracking-[0.2em]">Back to Voting</button><button onClick={() => { void trackEvent("new_group_started"); router.push("/"); }} className="rounded-full bg-[#343329] px-8 py-4 text-[10px] uppercase tracking-[0.2em] text-white">Start Another Group →</button></div>
         </section>
-        <footer className="relative z-10 flex justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12"><span>Made for good company</span><span>FoodFinder © 2026</span></footer>
+        <footer className="relative z-10 flex flex-wrap justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12"><span>Made for good company</span><span>FoodFinder © 2026</span></footer>
       </div>
     </main>
   );

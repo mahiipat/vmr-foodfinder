@@ -44,7 +44,7 @@ export default function AuthForm({
     <main className="min-h-screen bg-[#A99B82] px-4 py-6 text-[#343329] sm:px-10 sm:py-10">
       <div className="relative mx-auto flex min-h-[90vh] max-w-7xl flex-col overflow-hidden rounded-sm bg-[#F0EADF] shadow-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.65),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.50),transparent_45%)]" />
-        <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/10 px-6 py-6 sm:px-12">
+        <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/10 px-6 py-6 sm:px-12">
           <Link
             href="/"
             className="text-[10px] font-semibold uppercase tracking-[0.25em] transition hover:opacity-60"
@@ -54,7 +54,7 @@ export default function AuthForm({
 
           <Link
             href="/"
-            className="font-serif text-3xl tracking-tight"
+            className="order-first w-full text-center font-serif text-3xl tracking-tight sm:order-none sm:w-auto"
           >
             foodfinder.
           </Link>
@@ -180,7 +180,7 @@ export default function AuthForm({
           </div>
         </section>
 
-        <footer className="relative z-10 flex items-center justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+        <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
           <span>Made for good company</span>
           <span>FoodFinder © 2026</span>
         </footer>

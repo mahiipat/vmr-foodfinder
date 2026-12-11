@@ -49,7 +49,7 @@ export default function PreferredRestaurants({ dietaryNeeds = [], allergies = []
     {error && <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p>}
     {message && <p role="status" className="mt-4 text-sm text-[#566B48]">{message}</p>}
     {loading ? <p role="status" className="mt-4 text-sm text-[#777466]">Loading preferred restaurants...</p>
-      : restaurants.length ? <div className="mt-6 grid gap-5 sm:grid-cols-2">{restaurants.map((restaurant) => (
+      : restaurants.length ? <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">{restaurants.map((restaurant) => (
         <RestaurantCard key={restaurant.id} restaurant={restaurant} dietaryNeeds={dietaryNeeds} allergies={allergies}
           footer={restaurant.id.startsWith("nomination-") ? <p className="mt-4 text-xs text-[#777466]">Saved without place details. Search above and select the matching restaurant to add them.</p> : undefined} />
       ))}</div> : !error && <p className="mt-4 text-sm text-[#777466]">No preferred restaurants saved yet.</p>}

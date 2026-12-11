@@ -85,16 +85,16 @@ export default function GroupRoom({ roomId }: { roomId: string }) {
             <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden rounded-sm bg-[#F0EADF] shadow-2xl">
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.45),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.40),transparent_45%)]"></div>
 
-                <nav className="relative z-10 flex items-center justify-between border-b border-[#343329]/10 px-6 py-6 sm:px-12">
+                <nav className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#343329]/10 px-6 py-6 sm:px-12">
                     <Link href="/" className="text-[10px] font-semibold uppercase tracking-[0.25em]"> ← Home </Link>
-                    <Link href="/" className="font-serif text-3xl tracking-tight"> foodfinder. </Link>
+                    <Link href="/" className="order-first w-full text-center font-serif text-3xl tracking-tight sm:order-none sm:w-auto"> foodfinder. </Link>
                     <span className="text-[10px] font-semibold uppercase tracking-[0.25em]"> Your Room </span>
                 </nav>
 
                 <section className="relative z-10 flex flex-col items-center px-6 pt-16 text-center sm:pt-20">
                     <p className="mb-6 text-[10px] font-semibold uppercase tracking-[0.35em] text-[#777466]"> Your table is waiting </p>
 
-                    <h1 className="font-serif text-[clamp(4rem,9vw,8rem)] font-normal uppercase leading-[0.85] tracking-[-0.055em]">
+                    <h1 className="font-serif text-[clamp(3rem,9vw,8rem)] font-normal uppercase leading-[0.85] tracking-[-0.055em]">
                         Gather
                         <span className="mt-2 block"> Together. </span>
                     </h1>
@@ -116,7 +116,7 @@ export default function GroupRoom({ roomId }: { roomId: string }) {
                     </div>
                 </section>
 
-                <section className="relative z-10 mx-auto mt-20 grid max-w-4xl gap-14 px-8 pb-28 md:grid-cols-2 md:gap-20">
+                <section className="relative z-10 mx-auto mt-20 grid max-w-4xl grid-cols-1 gap-14 px-4 pb-28 sm:px-8 md:grid-cols-2 md:gap-20">
                     <div className="border-t border-[#343329]/25 pt-8">
                         <p className="mb-4 text-[10px] uppercase tracking-[0.3em] text-[#777466]"> 01 / Join the table </p>
                         <h2 className="font-serif text-4xl"> Make yourself at home. </h2>
@@ -153,9 +153,9 @@ export default function GroupRoom({ roomId }: { roomId: string }) {
                             ) : (
                                 <div>
                                     {members.map((member, index) => (
-                                        <div key={member.id} className="flex items-center justify-between border-b border-[#343329]/20 py-4">
-                                            <span className="font-serif text-2xl"> {member.name} </span>
-                                            <span className="text-[10px] uppercase tracking-[0.2em] text-[#777466]"> Guest {String(index + 1).padStart(2, "0")} </span>
+                                        <div key={member.id} className="flex items-center justify-between gap-3 border-b border-[#343329]/20 py-4">
+                                            <span className="min-w-0 wrap-anywhere font-serif text-2xl"> {member.name} </span>
+                                            <span className="shrink-0 text-[10px] uppercase tracking-[0.2em] text-[#777466]"> Guest {String(index + 1).padStart(2, "0")} </span>
                                         </div>
                                     ))}
                                 </div>
@@ -180,7 +180,7 @@ export default function GroupRoom({ roomId }: { roomId: string }) {
                     </div>
                 </section>
 
-                <footer className="relative z-10 flex items-center justify-between border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
+                <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#343329]/15 px-6 py-6 text-[10px] uppercase tracking-[0.15em] text-[#777466] sm:px-12">
                     <span> Made for good company </span>
                     <span> FoodFinder © 2026 </span>
                 </footer>
