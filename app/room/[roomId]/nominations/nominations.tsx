@@ -254,8 +254,6 @@ export default function Nominations({ roomId }: { roomId: string }) {
 
         {memberId && <Recommendations
           roomId={roomId}
-          constraintsKey={JSON.stringify([selectedBudgetRanges, myDietaryNeeds, dietaryNeeds, state?.hostLocation,
-            state?.distanceCapMiles, state?.room.location, state?.members.map((member) => member.id)])}
           disabled={saving || waiting}
           dietaryNeeds={dietaryNeeds}
           allergies={groupAllergies}

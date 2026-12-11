@@ -13,11 +13,12 @@ type Props = {
     onAddName: (name: string) => Promise<void>;
     // set by the page (e.g. "Find details" on a typed nomination) to fill in the search box
     searchRequest?: { query: string; key: number } | null;
+    addNameLabel?: string;
 };
 
 // Empty box: popular restaurants near the group. Typing: search by name.
 // If search isn't configured it turns into the plain "type a name" input.
-export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, onAddPlace, onAddName, searchRequest }: Props) {
+export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, onAddPlace, onAddName, searchRequest, addNameLabel = "Add Nomination +" }: Props) {
     const [query, setQuery] = useState("");
     // adjust state during render when the page asks for a new search (React's recommended
     // alternative to setting state in an effect)
@@ -99,7 +100,9 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
     if (unavailable) {
         return (
             <div className="mt-6">
+                <p role="alert" className="mb-3 text-xs text-[#9C5A49]">Restaurant search is not configured. You can still save a name without place details.</p>
                 <input
+                    aria-label="Restaurant name"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") void addName(); }}
@@ -111,7 +114,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
                     disabled={disabled || !trimmed}
                     className="mt-7 w-full rounded-full bg-[#343329] px-8 py-4 text-[11px] uppercase tracking-[0.2em] text-white hover:bg-[#565344] disabled:opacity-40"
                 >
-                    Add Nomination +
+                    {addNameLabel}
                 </button>
             </div>
         );
@@ -124,6 +127,7 @@ export default function RestaurantSearch({ center, disabled, nominatedPlaceIds, 
     return (
         <div className="mt-6">
             <input
+                aria-label="Search restaurants by name"
                 value={query}
                 onChange={(e) => {
                     setQuery(e.target.value);

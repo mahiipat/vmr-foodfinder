@@ -1,8 +1,8 @@
 import { createUserWithEmailAndPassword, EmailAuthProvider, linkWithCredential, onAuthStateChanged, signInWithEmailAndPassword, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, collection, doc, getDoc, onSnapshot, runTransaction, setDoc, Timestamp } from "firebase/firestore";
 import { APP_VERSION, STUDY_ENVIRONMENT, STUDY_RUN_ID, auth, db, ensureUser, runAccountAction, trackEvent } from "./firebase";
-// type-only so the test fixture (which only allows Firebase imports at runtime) still loads this file
 import type { Allergen, DietaryTag } from "../lib/dietary";
+import { favoriteRestaurantFromName, parseFavoriteRestaurant } from "../lib/favoriteRestaurants.ts";
 
 export type BudgetRange = "UNDER_10" | "TEN_TO_THIRTY" | "THIRTY_TO_SIXTY" | "SIXTY_PLUS";
 export const ALL_BUDGET_RANGES: BudgetRange[] = ["UNDER_10", "TEN_TO_THIRTY", "THIRTY_TO_SIXTY", "SIXTY_PLUS"];
@@ -657,6 +657,7 @@ export function roomView(group: GroupData, roomId: string, uid: string): RoomSta
 export type Profile = {
   displayName: string;
   favorites: string[];
+  favoriteRestaurants?: Restaurant[];
   budgetRanges: BudgetRange[];
   distanceCapMiles: number | null;
   hostLocation: HostLocation | null;
@@ -691,7 +692,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validateProfile(input: unknown): Profile {
   if (!isRecord(input) || Object.keys(input).some((key) => ![
     "displayName", "favorites", "budgetRanges", "distanceCapMiles", "hostLocation", "dietaryNeeds", "allergies",
-    "emailDefaultFrequency", "emailFrequency", "emailAssignedAt", "lastEmailedOn",
+    "favoriteRestaurants", "emailDefaultFrequency", "emailFrequency", "emailAssignedAt", "lastEmailedOn",
   ].includes(key))) {
     throw new RoomError("Invalid profile fields.");
   }
@@ -710,6 +711,12 @@ export function validateProfile(input: unknown): Profile {
   if (!Array.isArray(input.favorites) || input.favorites.length > 30 ||
       input.favorites.some((value) => typeof value !== "string" || !value.trim() || value.trim().length > 200)) {
     throw new RoomError("Favorites must contain at most 30 nonempty strings of at most 200 characters.");
+  }
+  let favoriteRestaurants: Restaurant[] | undefined;
+  if (input.favoriteRestaurants !== undefined) {
+    if (!Array.isArray(input.favoriteRestaurants) || input.favoriteRestaurants.length > 30) throw new RoomError("Invalid preferred restaurants.");
+    try { favoriteRestaurants = input.favoriteRestaurants.map(parseFavoriteRestaurant); }
+    catch { throw new RoomError("Invalid preferred restaurant details."); }
   }
   if (!Array.isArray(input.budgetRanges) || input.budgetRanges.length === 0 ||
       input.budgetRanges.length > budgetRanges.length ||
@@ -747,6 +754,7 @@ export function validateProfile(input: unknown): Profile {
   return {
     displayName: input.displayName.trim(),
     favorites: [...new Set(input.favorites.map((value: string) => value.trim()))],
+    ...(favoriteRestaurants ? { favoriteRestaurants } : {}),
     budgetRanges: [...input.budgetRanges],
     distanceCapMiles: input.distanceCapMiles,
     hostLocation,
@@ -853,8 +861,7 @@ function groupData(data: unknown): GroupData {
 
 export function createNomination(name: string): Restaurant {
   const trimmed = text(name, "restaurant name");
-  return { id: `nomination-${trimmed.toLowerCase()}`, name: trimmed, cuisine: "Restaurant",
-    budgetRange: null, priceLabel: "Price unavailable", distanceMiles: null, rating: 0, reviewCount: 0 };
+  return favoriteRestaurantFromName(trimmed);
 }
 function prepareNominations(group: GroupData, favorites: string[], selectedRestaurants: Restaurant[] = []): string[] {
   const selectedByName = new Map(selectedRestaurants.map((restaurant) => [restaurantNameKey(restaurant.name), restaurant]));
@@ -1011,11 +1018,16 @@ export async function joinGroup(roomId: string, name = "Anonymous", _memberId?: 
     const returning = Object.hasOwn(group.members, user.uid);
     const readyCount = Object.values(group.preferences).filter((preference) => preference.readyToVote).length;
     let defaults: PreferenceInput = {};
+    let savedRestaurants: Restaurant[] = [];
     if (!Object.hasOwn(group.members, user.uid) && !user.isAnonymous) {
       const profile = await transaction.get(doc(db, "profiles", user.uid));
-      if (profile.exists()) defaults = validateProfile(profile.data());
+      if (profile.exists()) {
+        const saved = validateProfile(profile.data());
+        defaults = saved;
+        savedRestaurants = (saved.favoriteRestaurants ?? []).map((restaurant) => ({ ...restaurant, distanceMiles: null }));
+      }
     }
-    if (defaults.favorites) defaults.favorites = prepareNominations(group, defaults.favorites);
+    if (defaults.favorites) defaults.favorites = prepareNominations(group, defaults.favorites, savedRestaurants);
     joinMember(group, user.uid, text(name, "member name", 100), defaults);
     transaction.set(ref, group);
     return { memberId: user.uid, state: roomView(group, roomId, user.uid), group, returning, readyCount };

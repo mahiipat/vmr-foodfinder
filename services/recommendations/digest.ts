@@ -1,5 +1,6 @@
 import type { EmailRecommendationJob, Recommendation } from "../../lib/recommendations.ts";
 import type { Email } from "./email.ts";
+import { favoriteRestaurantLink } from "../../lib/favoriteRestaurants.ts";
 
 type DigestPhoto = NonNullable<Email["attachments"]>[number] & { index: number };
 
@@ -17,7 +18,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
   const appUrl = escapeHtml(new URL("/", backendUrl).href);
   const profileUrl = escapeHtml(new URL("/profile", backendUrl).href);
   const cards = recommendations.map(({ restaurant }, index) => {
-    const saveUrl = escapeHtml(new URL(`/profile/save-restaurant?${new URLSearchParams({ name: restaurant.name })}`, backendUrl).href);
+    const saveUrl = escapeHtml(new URL(favoriteRestaurantLink(restaurant), backendUrl).href);
     const photo = photos.find((photo) => photo.index === index);
     const link = safeLink(restaurant.mapsUrl) ?? safeLink(restaurant.yelpUrl);
     const details = [restaurant.cuisine, restaurant.priceLabel !== "Price unavailable" ? restaurant.priceLabel : ""].filter(Boolean).join(" / ");
@@ -66,7 +67,7 @@ export function renderDigest(recommendations: Recommendation[], backendUrl: stri
     </td></tr></table>
   </body></html>`;
   const text = ["Your next great meal.", "", ...recommendations.map(({ restaurant }) =>
-    `${restaurant.name}\n${restaurant.cuisine} / ${restaurant.priceLabel}\n${restaurant.address ?? ""}\nSave as preferred: ${new URL(`/profile/save-restaurant?${new URLSearchParams({ name: restaurant.name })}`, backendUrl)}\n`),
+    `${restaurant.name}\n${restaurant.cuisine} / ${restaurant.priceLabel}\n${restaurant.address ?? ""}\nSave as preferred: ${new URL(favoriteRestaurantLink(restaurant), backendUrl)}\n`),
   "Confirm dietary needs and allergies with the restaurant.", `Plan your next meal: ${new URL("/", backendUrl)}`,
   `Turn them off in your profile: ${new URL("/profile", backendUrl)}`].join("\n");
   return { subject: "Your next great meal | FoodFinder", text, html, attachments: photos.map((photo) => ({
