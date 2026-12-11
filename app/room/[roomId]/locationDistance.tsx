@@ -99,7 +99,7 @@ export default function LocationDistance({ roomId, state, disabled = false }: {
             }
           }} className="mt-2 w-full border-b border-[#343329]/40 bg-transparent p-3 outline-none" />
         </label>
-        <p className="text-xs leading-5 text-[#68665A]">Use your current location or type an address; typed addresses are looked up on the map automatically. Restaurants without coordinates cannot be distance-verified yet.</p>
+        <p className="text-xs leading-5 text-[#68665A]">Distances are straight-line miles from your starting location, not driving distances. Restaurants beyond any member&apos;s limit are excluded when voting starts. Nominations stay editable here. Without coordinates for both your location and the restaurant, distance cannot be verified and the nomination stays eligible.</p>
       </div>}
       {status && <p role="status" className="mt-4 text-xs text-[#566B48]">{status}</p>}
     </section>

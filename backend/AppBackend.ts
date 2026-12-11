@@ -198,6 +198,11 @@ export function milesBetween(lat1: number, lng1: number, lat2: number, lng2: num
   const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
   return 3958.8 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
 }
+export function passesDistanceLimit(restaurant: Restaurant, preference: Preference): boolean {
+  const origin = preference.hostLocation;
+  if (preference.distanceCapMiles === null || !coordinates(origin) || !coordinates(restaurant)) return true;
+  return milesBetween(origin.lat, origin.lng, restaurant.lat, restaurant.lng) <= preference.distanceCapMiles;
+}
 export function newGroup(groupName: string, location: string, tieStrategy: TieStrategy): GroupData {
   return { version: 2, groupName, location, createdAt: Date.now(), tieStrategy, phase: "nominations", round: 0,
     members: {}, preferences: {}, restaurants: {}, candidateIds: [], votes: {}, initialVotes: {},
@@ -254,9 +259,9 @@ export function eligibleRestaurants(group: GroupData): Restaurant[] {
   const needs = groupDietaryNeeds(group);
   return Object.values(group.restaurants).filter((restaurant) => active.has(restaurantNameKey(restaurant.name)) &&
     passesDietaryNeeds(restaurant, needs) &&
-    preferences.every((preference) => restaurant.budgetRange === null
+    preferences.every((preference) => passesDistanceLimit(restaurant, preference) && (restaurant.budgetRange === null
       ? ALL_BUDGET_RANGES.every((range) => preference.budgetRanges.includes(range))
-      : preference.budgetRanges.includes(restaurant.budgetRange)));
+      : preference.budgetRanges.includes(restaurant.budgetRange))));
 }
 export function markReady(group: GroupData, uid: string, ready: boolean): RoomEvent[] {
   const preference = requireMember(group, uid);
@@ -274,7 +279,7 @@ export function markReady(group: GroupData, uid: string, ready: boolean): RoomEv
   } });
   if (candidates.length === 0) {
     resetReady(group);
-    group.reaskReason = "No restaurants survived the group's constraints. Please add more restaurants with known prices or widen your budget ranges.";
+    group.reaskReason = "No restaurants survived the group's constraints. Please add more nearby restaurants with known prices or widen your budget ranges or travel limits.";
     events.push({ name: nominationCount > 0 ? "all_choices_pruned" : "shortlist_empty",
       parameters: { reset_member_count: Object.keys(group.members).length } });
     return events;
@@ -638,7 +643,7 @@ export function roomView(group: GroupData, roomId: string, uid: string): RoomSta
     allMembersVoted: Object.keys(group.members).length > 0 && Object.keys(group.members).every((id) => Boolean(group.votes[id]?.length)),
     hasTie: group.phase === "tie" || group.phase === "runoff" || (options.length > 1 && options[0].votes > 0 && options[0].votes === options[1].votes && !group.winnerId),
     distanceCapMiles: mine?.distanceCapMiles ?? null, hostLocation: mine?.hostLocation ?? null,
-    distanceFilteringAvailable: false,
+    distanceFilteringAvailable: mine?.distanceCapMiles != null && coordinates(mine.hostLocation),
     groupDietaryNeeds: member ? groupDietaryNeeds(group) : [],
     groupAllergies: member ? groupAllergies(group) : [],
     phase: group.phase, round: group.round, tieStrategy: group.tieStrategy,

@@ -6,6 +6,7 @@ import {
   budgetRangeLabels,
   createNomination,
   markMemberReadyForVoting,
+  passesDistanceLimit,
   removeNomination,
   restaurantNameKey,
   submitPreferences,
@@ -37,6 +38,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const reaskDialog = useRef<HTMLDialogElement>(null);
   // "Find details" on a typed nomination fills the search box with its name
   const [searchRequest, setSearchRequest] = useState<{ query: string; key: number } | null>(null);
   // the latest picker selection while it saves, so quick clicks build on each other instead of racing
@@ -71,6 +73,15 @@ export default function Nominations({ roomId }: { roomId: string }) {
       router.push(`/room/${roomId}/vote`);
     }
   }, [state?.allMembersReadyToVote, roomId, router]);
+
+  useEffect(() => {
+    const dialog = reaskDialog.current;
+    if (state?.reaskReason) {
+      if (!dialog?.open) dialog?.showModal();
+    } else {
+      dialog?.close();
+    }
+  }, [loaded, state?.reaskReason]);
 
   async function saveBudgetRanges(nextRanges: BudgetRange[]) {
     if (!memberId) return;
@@ -194,6 +205,10 @@ export default function Nominations({ roomId }: { roomId: string }) {
     try {
       const result = await markMemberReadyForVoting(roomId, memberId, true);
       setState(result.state);
+      // A retry can return the same reason after the popup was dismissed.
+      if (result.state.reaskReason && !reaskDialog.current?.open) {
+        reaskDialog.current?.showModal();
+      }
     } catch (error) {
       console.error(error);
       setError("Couldn't mark you as ready. Please try again.");
@@ -218,6 +233,25 @@ export default function Nominations({ roomId }: { roomId: string }) {
 
   return (
     <main className="min-h-screen bg-[#A99B82] px-4 py-6 text-[#343329] sm:px-10 sm:py-10">
+      <dialog
+        ref={reaskDialog}
+        aria-labelledby="reask-title"
+        aria-describedby="reask-description"
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md border border-[#343329]/20 bg-[#F0EADF] p-8 text-[#343329] shadow-2xl backdrop:bg-black/50"
+      >
+        <h2 id="reask-title" className="font-serif text-3xl">No matching restaurants.</h2>
+        <p id="reask-description" className="mt-4 text-sm leading-7 text-[#68665A]">
+          {state?.reaskReason}
+        </p>
+        <form method="dialog" className="mt-6 text-right">
+          <button
+            type="submit"
+            className="rounded-full bg-[#343329] px-6 py-3 text-[11px] uppercase tracking-[0.2em] text-white hover:bg-[#565344]"
+          >
+            Got it
+          </button>
+        </form>
+      </dialog>
       <div className="relative mx-auto min-h-[90vh] max-w-7xl overflow-hidden bg-[#F0EADF] shadow-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_10%_95%,rgba(231,153,108,0.35),transparent_45%),radial-gradient(ellipse_at_95%_90%,rgba(143,157,112,0.35),transparent_45%)]"></div>
 
@@ -248,7 +282,7 @@ export default function Nominations({ roomId }: { roomId: string }) {
           <p className="mx-auto mt-8 max-w-md text-sm leading-7 text-[#68665A]">
             {" "}
             Suggest your favorite places. We&apos;ll narrow down the options to fit
-            everyone&apos;s budget range.{" "}
+            everyone&apos;s budget and travel limits.{" "}
           </p>
         </section>
 
@@ -331,8 +365,8 @@ export default function Nominations({ roomId }: { roomId: string }) {
               />
             </div>
 
-            {(error || state?.reaskReason) && (
-              <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error || state?.reaskReason}</p>
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-[#9C5A49]">{error}</p>
             )}
 
             {!memberId && (
@@ -368,33 +402,38 @@ export default function Nominations({ roomId }: { roomId: string }) {
                   dietaryNeeds={dietaryNeeds}
                   allergies={groupAllergies}
                   footer={
-                    <div className="mt-5 flex items-center justify-between gap-4 text-xs">
-                      {restaurant.id.startsWith("nomination-") ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSearchRequest({ query: restaurant.name, key: Date.now() });
-                            document.getElementById("restaurant-search")?.scrollIntoView({ behavior: "smooth", block: "center" });
-                          }}
-                          disabled={saving || waiting}
-                          className="text-[#68665A] underline disabled:opacity-40"
-                        >
-                          Find details
-                        </button>
-                      ) : <span />}
-                      {myPreference?.favorites.some(
-                        (favorite) => restaurantNameKey(favorite) === restaurantNameKey(restaurant.name)
-                      ) && (
-                        <button
-                          type="button"
-                          onClick={() => void removeRestaurant(restaurant.name)}
-                          disabled={saving || waiting}
-                          className="flex items-center gap-2 text-[#9C5A49] hover:underline disabled:opacity-40"
-                        >
-                          <span>✕  Remove Nomination</span>
-                        </button>
+                    <>
+                      {myPreference && !passesDistanceLimit(restaurant, myPreference) && (
+                        <p className="mt-5 text-xs text-[#9C5A49]">Outside your travel limit. Excluded from voting.</p>
                       )}
-                    </div>
+                      <div className="mt-5 flex items-center justify-between gap-4 text-xs">
+                        {restaurant.id.startsWith("nomination-") ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchRequest({ query: restaurant.name, key: Date.now() });
+                              document.getElementById("restaurant-search")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                            }}
+                            disabled={saving || waiting}
+                            className="text-[#68665A] underline disabled:opacity-40"
+                          >
+                            Find details
+                          </button>
+                        ) : <span />}
+                        {myPreference?.favorites.some(
+                          (favorite) => restaurantNameKey(favorite) === restaurantNameKey(restaurant.name)
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => void removeRestaurant(restaurant.name)}
+                            disabled={saving || waiting}
+                            className="flex items-center gap-2 text-[#9C5A49] hover:underline disabled:opacity-40"
+                          >
+                            <span>✕  Remove Nomination</span>
+                          </button>
+                        )}
+                      </div>
+                    </>
                   }
                 />
               ))}
